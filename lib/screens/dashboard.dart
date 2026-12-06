@@ -2190,8 +2190,9 @@ class _DashboardScreenState extends State<DashboardScreen>
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          // La mascota solo cabe si la ventana es alta.
-          final cabeMascota = constraints.maxHeight >= 700;
+          // La mascota se ajusta al espacio libre debajo del menú.
+          final libre = constraints.maxHeight - 480;
+          final altoMascota = libre < 90 ? 90.0 : (libre > 160 ? 160.0 : libre);
 
           return SingleChildScrollView(
             child: ConstrainedBox(
@@ -2229,21 +2230,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                   onTap: () => navegar(sec['id'] as String),
                 );
               }),
-              const SizedBox(height: 6),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 22),
-                child: Divider(color: Colors.white.withOpacity(0.12), height: 1),
-              ),
-              const SizedBox(height: 6),
-              itemNav(
-                icono: Icons.logout_rounded,
-                texto: 'Cerrar sesión',
-                color: const Color(0xFFFDA4AF),
-                onTap: iniciarAnimacionConfirmLogout,
-              ),
               const Spacer(),
-              if (cabeMascota)
-                Padding(
+              Padding(
                   padding: const EdgeInsets.only(bottom: 18),
                   child: Column(
                     children: [
@@ -2270,7 +2258,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                             padding: const EdgeInsets.only(bottom: 10),
                             child: MascotaAnimada(
                               key: mascotaKey,
-                              alto: 150,
+                              alto: altoMascota,
                               mostrarSombra: false,
                               dormida: mascotaDormida,
                               hablar: true,
