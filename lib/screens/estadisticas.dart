@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
-import '../config/app_themes.dart';
-import '../services/api_service.dart';
 
+import '../config/night_theme.dart';
+import '../services/api_service.dart';
+import '../widgets/noche_fondo.dart';
+import '../widgets/noche_widgets.dart';
+
+/// Estadísticas con el estilo noche: nivel, conteos, progreso, XP de la semana y categorías.
 class EstadisticasScreen extends StatefulWidget {
   const EstadisticasScreen({super.key});
 
@@ -9,870 +13,568 @@ class EstadisticasScreen extends StatefulWidget {
   State<EstadisticasScreen> createState() => _EstadisticasScreenState();
 }
 
-class _EstadisticasScreenState extends State<EstadisticasScreen>
-    with TickerProviderStateMixin {
-  ActivityTheme tema = AppThemes.clasico;
-
+class _EstadisticasScreenState extends State<EstadisticasScreen> {
   Map<String, dynamic>? usuario;
   Map<String, dynamic>? nivelInfo;
-  List<Map<String, dynamic>> misiones = [];
+  Map<String, dynamic>? resumen;
+  Map<String, dynamic>? mascota;
+  List<Map<String, dynamic>> actividades = [];
+  DateTime ahora = DateTime.now();
 
   bool cargando = true;
   bool argsCargados = false;
-
-  late AnimationController introController;
-  late AnimationController floatController;
-
-  late Animation<double> fadeAnimation;
-  late Animation<double> slideAnimation;
-  late Animation<double> floatAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-
-    introController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 750),
-    );
-
-    floatController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1500),
-    )..repeat(reverse: true);
-
-    fadeAnimation = Tween<double>(
-      begin: 0,
-      end: 1,
-    ).animate(
-      CurvedAnimation(
-        parent: introController,
-        curve: Curves.easeOut,
-      ),
-    );
-
-    slideAnimation = Tween<double>(
-      begin: 35,
-      end: 0,
-    ).animate(
-      CurvedAnimation(
-        parent: introController,
-        curve: Curves.easeOutBack,
-      ),
-    );
-
-    floatAnimation = Tween<double>(
-      begin: 0,
-      end: -8,
-    ).animate(
-      CurvedAnimation(
-        parent: floatController,
-        curve: Curves.easeInOut,
-      ),
-    );
-
-    introController.forward();
-  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
 
     if (argsCargados) return;
-
     argsCargados = true;
 
     final argsRaw = ModalRoute.of(context)?.settings.arguments;
 
     if (argsRaw is Map) {
       final args = Map<String, dynamic>.from(argsRaw);
-
-      usuario = args['usuario'] is Map
-          ? Map<String, dynamic>.from(args['usuario'])
-          : null;
-
-      nivelInfo = args['nivelInfo'] is Map
-          ? Map<String, dynamic>.from(args['nivelInfo'])
-          : null;
-
-      if (args['misiones'] is List) {
-        misiones = (args['misiones'] as List)
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList();
-      }
-
-      tema = AppThemes.getById(args['temaId']?.toString());
+      if (args['usuario'] is Map) usuario = Map<String, dynamic>.from(args['usuario']);
+      if (args['nivelInfo'] is Map) nivelInfo = Map<String, dynamic>.from(args['nivelInfo']);
     }
 
     cargarDatos();
   }
 
-  @override
-  void dispose() {
-    introController.dispose();
-    floatController.dispose();
-    super.dispose();
+  int entero(dynamic v) {
+    if (v is int) return v;
+    if (v is double) return v.round();
+    return int.tryParse('${v ?? ''}') ?? 0;
   }
 
-  int toInt(dynamic value, int fallback) {
-    if (value == null) return fallback;
-    if (value is int) return value;
-    if (value is double) return value.round();
-    return int.tryParse(value.toString()) ?? fallback;
-  }
-
-  double toDouble(dynamic value, double fallback) {
-    if (value == null) return fallback;
-    if (value is double) return value;
-    if (value is int) return value.toDouble();
-    return double.tryParse(value.toString()) ?? fallback;
-  }
-
-  Future<void> cargarDatos() async {
-    try {
-      if (!mounted) return;
-
-      setState(() {
-        cargando = true;
-      });
-
-      final responses = await Future.wait([
-        ApiService.get('/auth/nivel'),
-        ApiService.get('/actividades'),
-      ]);
-
-      final nivelResponse = responses[0];
-      final actividadesResponse = responses[1];
-
-      if (nivelResponse is Map<String, dynamic>) {
-        if (nivelResponse['usuario'] is Map) {
-          usuario = Map<String, dynamic>.from(nivelResponse['usuario']);
-        }
-
-        if (nivelResponse['nivel_info'] is Map) {
-          nivelInfo = Map<String, dynamic>.from(nivelResponse['nivel_info']);
-        }
-      }
-
-      if (actividadesResponse is Map<String, dynamic> &&
-          actividadesResponse['actividades'] is List) {
-        misiones = (actividadesResponse['actividades'] as List)
-            .whereType<Map>()
-            .map((item) => Map<String, dynamic>.from(item))
-            .toList();
-      }
-    } catch (error) {
-      debugPrint('Error al cargar estadísticas: $error');
-    } finally {
-      if (!mounted) return;
-
-      setState(() {
-        cargando = false;
-      });
+  String miles(int numero) {
+    final texto = numero.abs().toString();
+    final buffer = StringBuffer();
+    for (int i = 0; i < texto.length; i++) {
+      if (i > 0 && (texto.length - i) % 3 == 0) buffer.write(',');
+      buffer.write(texto[i]);
     }
+    return numero < 0 ? '-$buffer' : buffer.toString();
   }
 
-  void regresar() {
-    Navigator.pop(context);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final xpTotal = toInt(usuario?['exp'], 0);
-    final nivelActual = toInt(usuario?['nivel'] ?? nivelInfo?['nivel'], 1);
-
-    final expNivelActual = toInt(nivelInfo?['exp_nivel_actual'], 0);
-    final expSiguienteNivel = toInt(nivelInfo?['exp_siguiente_nivel'], 0);
-    final expParaSubir = toInt(nivelInfo?['exp_para_subir'], 0);
-    final porcentajeNivel = toDouble(nivelInfo?['porcentaje'], 0);
-
-    final xpDentroDelNivel = expSiguienteNivel > expNivelActual
-        ? xpTotal - expNivelActual
-        : xpTotal;
-
-    final xpNecesariaDelNivel = expSiguienteNivel > expNivelActual
-        ? expSiguienteNivel - expNivelActual
-        : 0;
-
-    final progresoNivel = (porcentajeNivel.clamp(0, 100)) / 100;
-
-    final misionesTotales = misiones.length;
-
-    final misionesCompletadas = misiones.where((mision) {
-      return mision['estatus'] == 'completada' || mision['completada'] == true;
-    }).length;
-
-    final misionesNoCumplidas = misiones.where((mision) {
-      return mision['estatus'] == 'no_cumplida';
-    }).length;
-
-    final misionesPendientes = misiones.where((mision) {
-      return mision['estatus'] == 'pendiente';
-    }).length;
-
-    final misionesEnProceso = misiones.where((mision) {
-      return mision['estadoTiempo'] == 'en_proceso';
-    }).length;
-
-    final misionesPorAbrir = misiones.where((mision) {
-      return mision['estadoTiempo'] == 'por_abrir';
-    }).length;
-
-    final porcentajeCompletado = misionesTotales > 0
-        ? ((misionesCompletadas / misionesTotales) * 100).round()
-        : 0;
-
-    final size = MediaQuery.of(context).size;
-
-    return Scaffold(
-      backgroundColor: tema.fondo,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            buildBackground(size),
-            AnimatedBuilder(
-              animation: introController,
-              builder: (context, child) {
-                return Opacity(
-                  opacity: fadeAnimation.value,
-                  child: Transform.translate(
-                    offset: Offset(0, slideAnimation.value),
-                    child: child,
-                  ),
-                );
-              },
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(18, 18, 18, 0),
-                child: Column(
-                  children: [
-                    buildHeader(),
-                    Expanded(
-                      child: cargando
-                          ? buildLoading()
-                          : ListView(
-                              padding: const EdgeInsets.only(bottom: 28),
-                              children: [
-                                buildBigStatCard(
-                                  xpTotal: xpTotal,
-                                  nivelActual: nivelActual,
-                                  xpNecesariaDelNivel: xpNecesariaDelNivel,
-                                  xpDentroDelNivel: xpDentroDelNivel,
-                                  progresoNivel: progresoNivel,
-                                  expParaSubir: expParaSubir,
-                                ),
-                                const SizedBox(height: 14),
-                                Wrap(
-                                  spacing: 10,
-                                  runSpacing: 10,
-                                  children: [
-                                    InfoCard(
-                                      icon: Icons.emoji_events_outlined,
-                                      label: 'Nivel actual',
-                                      value: nivelActual.toString(),
-                                      color: tema.primario,
-                                      bg: tema.suavePrimario,
-                                      tema: tema,
-                                    ),
-                                    InfoCard(
-                                      icon: Icons.hourglass_empty,
-                                      label: 'XP del nivel',
-                                      value: xpNecesariaDelNivel > 0
-                                          ? '$xpDentroDelNivel/$xpNecesariaDelNivel'
-                                          : '$xpTotal',
-                                      color: tema.barraXp,
-                                      bg: const Color(0xFFFFFBEB),
-                                      tema: tema,
-                                    ),
-                                    InfoCard(
-                                      icon: Icons.flag_outlined,
-                                      label: 'Pendientes',
-                                      value: misionesPendientes.toString(),
-                                      color: tema.secundario,
-                                      bg: tema.suaveSecundario,
-                                      tema: tema,
-                                    ),
-                                    InfoCard(
-                                      icon: Icons.play_circle_outline,
-                                      label: 'En proceso',
-                                      value: misionesEnProceso.toString(),
-                                      color: const Color(0xFF14B8A6),
-                                      bg: const Color(0xFFCCFBF1),
-                                      tema: tema,
-                                    ),
-                                    InfoCard(
-                                      icon: Icons.hourglass_empty,
-                                      label: 'Próximas',
-                                      value: misionesPorAbrir.toString(),
-                                      color: const Color(0xFF0EA5E9),
-                                      bg: const Color(0xFFE0F2FE),
-                                      tema: tema,
-                                    ),
-                                    InfoCard(
-                                      icon: Icons.done_all_outlined,
-                                      label: 'Completadas',
-                                      value: misionesCompletadas.toString(),
-                                      color: tema.exito,
-                                      bg: const Color(0xFFDCFCE7),
-                                      tema: tema,
-                                    ),
-                                    InfoCard(
-                                      icon: Icons.cancel_outlined,
-                                      label: 'No cumplidas',
-                                      value: misionesNoCumplidas.toString(),
-                                      color: tema.peligro,
-                                      bg: const Color(0xFFFEE2E2),
-                                      tema: tema,
-                                    ),
-                                    InfoCard(
-                                      icon: Icons.list_alt_outlined,
-                                      label: 'Total',
-                                      value: misionesTotales.toString(),
-                                      color: const Color(0xFF7C3AED),
-                                      bg: const Color(0xFFF3E8FF),
-                                      tema: tema,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 14),
-                                buildProgressSummary(
-                                  porcentajeCompletado: porcentajeCompletado,
-                                  misionesCompletadas: misionesCompletadas,
-                                  misionesTotales: misionesTotales,
-                                ),
-                                const SizedBox(height: 14),
-                                buildResumenRapido(
-                                  xpTotal: xpTotal,
-                                  porcentajeNivel: porcentajeNivel,
-                                ),
-                                const SizedBox(height: 10),
-                              ],
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
+  DateTime? fecha(dynamic valor) {
+    if (valor == null) return null;
+    final limpio = valor
+        .toString()
+        .trim()
+        .replaceAll('T', ' ')
+        .replaceAll(RegExp(r'\.\d+'), '')
+        .replaceAll(RegExp(r'Z$', caseSensitive: false), '');
+    final m = RegExp(r'^(\d{4})-(\d{2})-(\d{2})(?:\s+(\d{1,2}):(\d{2})(?::(\d{2}))?)?').firstMatch(limpio);
+    if (m == null) return null;
+    return DateTime(
+      int.parse(m.group(1)!),
+      int.parse(m.group(2)!),
+      int.parse(m.group(3)!),
+      int.tryParse(m.group(4) ?? '0') ?? 0,
+      int.tryParse(m.group(5) ?? '0') ?? 0,
+      int.tryParse(m.group(6) ?? '0') ?? 0,
     );
   }
 
-  Widget buildBackground(Size size) {
-    return Positioned.fill(
-      child: Stack(
+  Future<void> cargarDatos() async {
+    setState(() => cargando = true);
+
+    Future<dynamic> seguro(String ruta) async {
+      try {
+        return await ApiService.get(ruta);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    final respuestas = await Future.wait([
+      seguro('/auth/nivel'),
+      seguro('/actividades'),
+      seguro('/actividades/resumen'),
+      seguro('/mascota'),
+    ]);
+
+    if (!mounted) return;
+
+    setState(() {
+      final nivel = respuestas[0];
+      if (nivel is Map) {
+        if (nivel['usuario'] is Map) usuario = Map<String, dynamic>.from(nivel['usuario']);
+        if (nivel['nivel_info'] is Map) nivelInfo = Map<String, dynamic>.from(nivel['nivel_info']);
+      }
+
+      final lista = respuestas[1];
+      if (lista is Map && lista['actividades'] is List) {
+        actividades = (lista['actividades'] as List)
+            .whereType<Map>()
+            .map((e) => Map<String, dynamic>.from(e))
+            .toList();
+        ahora = fecha(lista['server_time']) ?? DateTime.now();
+      }
+
+      final r = respuestas[2];
+      if (r is Map) resumen = Map<String, dynamic>.from(r);
+
+      final m = respuestas[3];
+      if (m is Map && m['mascota'] is Map) mascota = Map<String, dynamic>.from(m['mascota']);
+
+      cargando = false;
+    });
+  }
+
+  // ---------- Conteos ----------
+
+  String estatus(Map<String, dynamic> a) => (a['estatus'] ?? '').toString().toLowerCase();
+
+  bool pendiente(Map<String, dynamic> a) {
+    final e = estatus(a);
+    return e.isEmpty || e == 'pendiente' || e == 'activa' || e == 'activo';
+  }
+
+  String estadoTiempo(Map<String, dynamic> a) {
+    final e = estatus(a);
+    if (e == 'completada') return 'terminada';
+    if (e == 'no_cumplida' || e == 'fallida' || e == 'vencida') return 'vencida';
+
+    final inicio = fecha(a['fecha_inicio']);
+    final fin = fecha(a['fecha_fin']);
+
+    if (inicio != null && inicio.isAfter(ahora)) return 'proxima';
+    if (fin != null && fin.add(const Duration(hours: 1)).isBefore(ahora)) return 'vencida';
+    return 'en_proceso';
+  }
+
+  int contar(String estado) => actividades.where((a) => estadoTiempo(a) == estado).length;
+
+  List<MapEntry<String, List<int>>> get categorias {
+    final mapa = <String, List<int>>{};
+
+    for (final a in actividades) {
+      final tipo = (a['tipo'] ?? 'Sin categoría').toString().trim();
+      final clave = tipo.isEmpty ? 'Sin categoría' : tipo;
+      mapa.putIfAbsent(clave, () => [0, 0]);
+      mapa[clave]![1] += 1;
+      if (estatus(a) == 'completada') mapa[clave]![0] += 1;
+    }
+
+    final lista = mapa.entries.toList()..sort((x, y) => y.value[1].compareTo(x.value[1]));
+    return lista.take(6).toList();
+  }
+
+  // ---------- Interfaz ----------
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Noche.fondo,
+      body: Stack(
         children: [
-          Positioned(
-            top: -95,
-            right: -90,
-            child: Container(
-              width: 280,
-              height: 280,
-              decoration: BoxDecoration(
-                color: tema.primario.withOpacity(0.33),
-                shape: BoxShape.circle,
-              ),
+          const Positioned.fill(child: NocheFondo()),
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final ancho = constraints.maxWidth;
+                final escritorio = ancho >= 900;
+                final anchoUtil = ancho - 36;
+
+                return RefreshIndicator(
+                  onRefresh: cargarDatos,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(18, 14, 18, 30),
+                    children: [
+                      EncabezadoNoche(
+                        titulo: 'Estadísticas',
+                        subtitulo: 'Resumen de tu progreso',
+                        icono: Icons.bar_chart_rounded,
+                        acciones: [
+                          BotonRedondoNoche(
+                            icono: Icons.refresh,
+                            tooltip: 'Recargar',
+                            cargando: cargando,
+                            onTap: cargarDatos,
+                          ),
+                        ],
+                      ),
+                      if (cargando && actividades.isEmpty)
+                        const Padding(
+                          padding: EdgeInsets.only(top: 80),
+                          child: Center(child: CircularProgressIndicator(color: Colors.white)),
+                        )
+                      else ...[
+                        buildNivel(escritorio),
+                        const SizedBox(height: 14),
+                        buildConteos(escritorio ? 4 : (anchoUtil >= 520 ? 4 : 2), anchoUtil),
+                        const SizedBox(height: 14),
+                        if (escritorio)
+                          IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                Expanded(child: buildProgreso()),
+                                const SizedBox(width: 14),
+                                Expanded(flex: 2, child: buildSemana()),
+                              ],
+                            ),
+                          )
+                        else ...[
+                          buildProgreso(),
+                          const SizedBox(height: 14),
+                          buildSemana(),
+                        ],
+                        const SizedBox(height: 14),
+                        buildCategorias(),
+                      ],
+                    ],
+                  ),
+                );
+              },
             ),
-          ),
-          Positioned(
-            bottom: -45,
-            right: 15,
-            child: Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                color: tema.secundario.withOpacity(0.2),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          animatedBubble(
-            top: size.height * 0.08,
-            left: size.width * 0.08,
-            color: tema.primario.withOpacity(0.2),
-            icon: Icons.bar_chart,
-          ),
-          animatedBubble(
-            top: size.height * 0.15,
-            right: size.width * 0.1,
-            color: tema.barraXp.withOpacity(0.2),
-            icon: Icons.emoji_events,
           ),
         ],
       ),
     );
   }
 
-  Widget animatedBubble({
-    double? top,
-    double? left,
-    double? right,
-    required Color color,
-    required IconData icon,
-  }) {
-    return AnimatedBuilder(
-      animation: floatAnimation,
-      builder: (context, child) {
-        return Positioned(
-          top: top == null ? null : top + floatAnimation.value,
-          left: left,
-          right: right,
-          child: Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: Colors.white.withOpacity(0.2),
-              ),
-            ),
-            child: Icon(
-              icon,
-              color: Colors.white,
-              size: 24,
-            ),
+  Widget buildNivel(bool escritorio) {
+    final xp = entero(usuario?['exp']);
+    final nivel = entero(usuario?['nivel'] ?? nivelInfo?['nivel']);
+    final inicio = entero(nivelInfo?['exp_nivel_actual']);
+    final siguiente = entero(nivelInfo?['exp_siguiente_nivel']);
+    final faltan = entero(nivelInfo?['exp_para_subir']);
+    final porcentaje = entero(nivelInfo?['porcentaje']);
+    final dentro = siguiente > inicio ? xp - inicio : 0;
+    final rango = (nivelInfo?['rango'] ?? Noche.rangoPorNivel(nivel)).toString();
+
+    final numero = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const Text(
+          'Experiencia total',
+          style: TextStyle(color: Noche.textoSuave, fontSize: 13, fontWeight: FontWeight.w800),
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: Alignment.centerLeft,
+          child: Text(
+            '${miles(xp)} XP',
+            style: const TextStyle(color: Colors.white, fontSize: 40, fontWeight: FontWeight.w900),
           ),
-        );
-      },
+        ),
+        const SizedBox(height: 4),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          children: [
+            _pildora(Icons.star_rounded, 'Nivel $nivel', const Color(0xFFFACC15)),
+            _pildora(Icons.emoji_events, 'Rango $rango', Noche.lila),
+          ],
+        ),
+      ],
+    );
+
+    final barra = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          siguiente > inicio ? '${miles(dentro)} / ${miles(siguiente - inicio)} XP del nivel' : 'Nivel máximo',
+          textAlign: TextAlign.right,
+          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800),
+        ),
+        const SizedBox(height: 8),
+        BarraGradiente(valor: porcentaje / 100, alto: 16),
+        const SizedBox(height: 8),
+        Text(
+          faltan > 0 ? 'Faltan ${miles(faltan)} XP para el nivel ${nivel + 1}' : '¡Listo para subir!',
+          style: const TextStyle(color: Noche.textoSuave, fontSize: 13, fontWeight: FontWeight.w700),
+        ),
+      ],
+    );
+
+    return PanelNoche(
+      radio: 26,
+      padding: const EdgeInsets.all(20),
+      child: escritorio
+          ? Row(
+              children: [
+                Expanded(flex: 4, child: numero),
+                const SizedBox(width: 24),
+                Expanded(flex: 5, child: barra),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [numero, const SizedBox(height: 16), barra],
+            ),
     );
   }
 
-  Widget buildHeader() {
+  Widget _pildora(IconData icono, String texto, Color color) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1B1550).withOpacity(0.8),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withOpacity(0.6)),
+      ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          GestureDetector(
-            onTap: regresar,
-            child: Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: tema.primario,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: tema.borde,
-                  width: 2,
-                ),
+          Icon(icono, size: 15, color: color),
+          const SizedBox(width: 5),
+          Text(texto, style: const TextStyle(color: Colors.white, fontSize: 12.5, fontWeight: FontWeight.w800)),
+        ],
+      ),
+    );
+  }
+
+  Widget buildConteos(int columnas, double anchoUtil) {
+    final datos = [
+      ['Pendientes', '${contar('en_proceso') + contar('proxima')}', Icons.assignment_outlined, const Color(0xFFF59E0B)],
+      ['En proceso', '${contar('en_proceso')}', Icons.play_circle_outline_rounded, const Color(0xFF10B981)],
+      ['Próximas', '${contar('proxima')}', Icons.schedule_rounded, const Color(0xFF6366F1)],
+      ['Terminadas', '${contar('terminada')}', Icons.check_circle_rounded, const Color(0xFF22C55E)],
+      ['Vencidas', '${contar('vencida')}', Icons.warning_amber_rounded, const Color(0xFFE11D48)],
+      ['Total', '${actividades.length}', Icons.flag_rounded, const Color(0xFF8B5CF6)],
+      ['Racha', '${entero(resumen?['racha_dias'])} días', Icons.local_fire_department_rounded, const Color(0xFFF97316)],
+      ['Bono mascota', '+${entero(mascota?['bono_porcentaje'])}% XP', Icons.pets, const Color(0xFF0EA5E9)],
+    ];
+
+    const espacio = 12.0;
+    final ancho = ((anchoUtil - espacio * (columnas - 1)) / columnas).floorToDouble();
+
+    return Wrap(
+      spacing: espacio,
+      runSpacing: espacio,
+      children: datos.map((d) {
+        final color = d[3] as Color;
+
+        return SizedBox(
+          width: ancho,
+          child: Container(
+            padding: const EdgeInsets.all(14),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [color.withOpacity(0.30), color.withOpacity(0.10)],
               ),
-              child: const Icon(
-                Icons.chevron_left,
-                color: Colors.white,
-                size: 28,
-              ),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: color.withOpacity(0.55), width: 1.3),
             ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                const Text(
-                  'Estadísticas',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w900,
-                  ),
+                Container(
+                  width: 42,
+                  height: 42,
+                  decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(13)),
+                  child: Icon(d[2] as IconData, color: Colors.white, size: 22),
                 ),
-                const SizedBox(height: 3),
-                Text(
-                  'Resumen de progreso del jugador',
-                  style: TextStyle(
-                    color: tema.borde,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          d[1] as String,
+                          style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900),
+                        ),
+                      ),
+                      Text(
+                        d[0] as String,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Noche.textoSuave, fontSize: 12.5, fontWeight: FontWeight.w700),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-          GestureDetector(
-            onTap: cargarDatos,
-            child: Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: Colors.white,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: tema.borde,
-                  width: 2,
+        );
+      }).toList(),
+    );
+  }
+
+  Widget buildProgreso() {
+    final p = resumen?['progreso'] is Map ? Map<String, dynamic>.from(resumen!['progreso']) : <String, dynamic>{};
+    final porcentaje = entero(p['porcentaje']);
+
+    return PanelNoche(
+      child: Column(
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.insights_rounded, color: Noche.cian),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Efectividad',
+                  style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
                 ),
               ),
-              child: Icon(
-                Icons.refresh,
-                color: tema.primario,
-                size: 22,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget buildLoading() {
-    return const Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          CircularProgressIndicator(
-            color: Colors.white,
-          ),
-          SizedBox(height: 12),
-          Text(
-            'Cargando estadísticas...',
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: 15,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget buildBigStatCard({
-    required int xpTotal,
-    required int nivelActual,
-    required int xpNecesariaDelNivel,
-    required int xpDentroDelNivel,
-    required double progresoNivel,
-    required int expParaSubir,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: tema.tarjeta,
-        borderRadius: BorderRadius.circular(28),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 15,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: tema.primario,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(
-              Icons.flash_on,
-              color: Colors.white,
-              size: 34,
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            xpTotal.toString(),
-            style: TextStyle(
-              color: tema.texto,
-              fontSize: 42,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          Text(
-            'Experiencia total',
-            style: TextStyle(
-              color: tema.textoSuave,
-              fontSize: 14,
-              fontWeight: FontWeight.w800,
-            ),
+            ],
           ),
           const SizedBox(height: 14),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Text(
-                'Nivel $nivelActual',
-                style: TextStyle(
-                  color: tema.textoSuave,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              Text(
-                xpNecesariaDelNivel > 0
-                    ? '$xpDentroDelNivel / $xpNecesariaDelNivel XP'
-                    : 'Nivel máximo',
-                style: TextStyle(
-                  color: tema.textoSuave,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: progresoNivel,
-              minHeight: 12,
-              backgroundColor: const Color(0xFFE2E8F0),
-              valueColor: AlwaysStoppedAnimation<Color>(tema.barraXp),
-            ),
-          ),
-          const SizedBox(height: 9),
-          Text(
-            expParaSubir > 0
-                ? 'Faltan $expParaSubir XP para el siguiente nivel'
-                : 'Nivel máximo alcanzado',
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Color(0xFF94A3B8),
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget buildProgressSummary({
-    required int porcentajeCompletado,
-    required int misionesCompletadas,
-    required int misionesTotales,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: tema.tarjeta,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 15,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Avance de misiones',
-                      style: TextStyle(
-                        color: tema.texto,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      '$misionesCompletadas de $misionesTotales misiones completadas',
-                      style: TextStyle(
-                        color: tema.textoSuave,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Text(
-                '$porcentajeCompletado%',
-                style: TextStyle(
-                  color: tema.primario,
-                  fontSize: 34,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ],
-          ),
+          AnilloProgreso(valor: porcentaje / 100, tamano: 130),
           const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: porcentajeCompletado / 100,
-              minHeight: 12,
-              backgroundColor: const Color(0xFFE2E8F0),
-              valueColor: AlwaysStoppedAnimation<Color>(tema.primario),
-            ),
+          Text(
+            '${entero(p['terminadas'])} terminadas de ${entero(p['terminadas']) + entero(p['vencidas'])} cerradas',
+            textAlign: TextAlign.center,
+            style: const TextStyle(color: Noche.textoSuave, fontSize: 12.5, fontWeight: FontWeight.w700),
           ),
         ],
       ),
     );
   }
 
-  Widget buildResumenRapido({
-    required int xpTotal,
-    required double porcentajeNivel,
-  }) {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: tema.tarjeta,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 15,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
+  Widget buildSemana() {
+    final semana = resumen?['exp_por_dia'];
+    final dias = semana is List ? semana.whereType<Map>().toList() : <Map>[];
+    final valores = dias.map((d) => entero(d['exp'])).toList();
+    final maximo = valores.fold<int>(1, (a, b) => b > a ? b : a);
+    const nombres = ['L', 'M', 'Mi', 'J', 'V', 'S', 'D'];
+
+    return PanelNoche(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Resumen rápido',
-            style: TextStyle(
-              color: tema.texto,
-              fontSize: 16,
-              fontWeight: FontWeight.w900,
+          Row(
+            children: [
+              const Icon(Icons.bolt_rounded, color: Color(0xFFFACC15)),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'XP de los últimos 7 días',
+                  style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
+                ),
+              ),
+              Text(
+                '+${miles(entero(resumen?['exp_semana']))}',
+                style: const TextStyle(color: Noche.verde, fontSize: 18, fontWeight: FontWeight.w900),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          SizedBox(
+            height: 150,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: List.generate(dias.length, (i) {
+                final valor = valores[i];
+                final f = fecha(dias[i]['dia']);
+                final etiqueta = f == null ? '' : nombres[f.weekday - 1];
+                final esHoy = i == dias.length - 1;
+
+                return Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.end,
+                      children: [
+                        Text(
+                          valor == 0 ? '' : '$valor',
+                          style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w800),
+                        ),
+                        const SizedBox(height: 4),
+                        Container(
+                          height: 6 + 100 * (valor / maximo),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(8),
+                            gradient: LinearGradient(
+                              begin: Alignment.bottomCenter,
+                              end: Alignment.topCenter,
+                              colors: esHoy
+                                  ? const [Color(0xFF3B82F6), Color(0xFFD946EF)]
+                                  : [
+                                      const Color(0xFF3B82F6).withOpacity(0.6),
+                                      const Color(0xFF8B5CF6).withOpacity(0.6),
+                                    ],
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          esHoy ? 'Hoy' : etiqueta,
+                          style: TextStyle(
+                            color: esHoy ? Colors.white : Noche.textoSuave,
+                            fontSize: 12,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildCategorias() {
+    final lista = categorias;
+
+    return PanelNoche(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.category_rounded, color: Noche.rosa),
+              SizedBox(width: 8),
+              Text(
+                'Tus categorías',
+                style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
+              ),
+            ],
           ),
           const SizedBox(height: 12),
-          SummaryLine(
-            icon: Icons.person_outline,
-            color: tema.primario,
-            text: 'Jugador: ${usuario?['nombre_usuario'] ?? 'Sin usuario'}',
-          ),
-          SummaryLine(
-            icon: Icons.auto_awesome,
-            color: tema.barraXp,
-            text: 'EXP total acumulada: $xpTotal',
-          ),
-          SummaryLine(
-            icon: Icons.trending_up,
-            color: tema.exito,
-            text: 'Progreso del nivel: ${porcentajeNivel.round()}%',
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class InfoCard extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color color;
-  final Color bg;
-  final ActivityTheme tema;
-
-  const InfoCard({
-    super.key,
-    required this.icon,
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.bg,
-    required this.tema,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final screenWidth = MediaQuery.of(context).size.width;
-    final cardWidth = (screenWidth - 46) / 2;
-
-    return Container(
-      width: cardWidth,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: tema.tarjeta,
-        borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 15,
-            offset: const Offset(0, 8),
-          ),
-        ],
-      ),
-      child: Column(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: bg,
-              shape: BoxShape.circle,
+          if (lista.isEmpty)
+            const Text(
+              'Aún no hay misiones para mostrar.',
+              style: TextStyle(color: Noche.textoSuave, fontWeight: FontWeight.w700),
             ),
-            child: Icon(
-              icon,
-              color: color,
-              size: 22,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            value,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: tema.texto,
-              fontSize: 24,
-              fontWeight: FontWeight.w900,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              color: tema.textoSuave,
-              fontSize: 12,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+          ...lista.map((e) {
+            final hechas = e.value[0];
+            final total = e.value[1];
 
-class SummaryLine extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String text;
-
-  const SummaryLine({
-    super.key,
-    required this.icon,
-    required this.color,
-    required this.text,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 12),
-      child: Row(
-        children: [
-          Icon(
-            icon,
-            color: color,
-            size: 19,
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: const TextStyle(
-                color: Color(0xFF475569),
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          e.key,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w800),
+                        ),
+                      ),
+                      Text(
+                        '$hechas / $total',
+                        style: const TextStyle(color: Noche.textoSuave, fontSize: 13, fontWeight: FontWeight.w800),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  BarraGradiente(valor: total == 0 ? 0.0 : hechas / total, alto: 10),
+                ],
               ),
-            ),
-          ),
+            );
+          }),
         ],
       ),
     );

@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import '../config/app_themes.dart';
+import '../config/night_theme.dart';
+import '../widgets/noche_fondo.dart';
+import '../widgets/noche_widgets.dart';
 import '../config/storage_service.dart';
 import '../services/auth_service.dart';
 
@@ -12,7 +15,7 @@ class AjustesScreen extends StatefulWidget {
 
 class _AjustesScreenState extends State<AjustesScreen>
     with TickerProviderStateMixin {
-  ActivityTheme tema = AppThemes.clasico;
+  ActivityTheme tema = AppThemes.lunar;
   String temaActual = 'clasico';
 
   static const String appNombre = 'Activity';
@@ -191,7 +194,7 @@ class _AjustesScreenState extends State<AjustesScreen>
           : null;
 
       temaActual = args['temaId']?.toString() ?? 'clasico';
-      tema = AppThemes.getById(temaActual);
+      tema = AppThemes.lunar;
       nombreVisible = usuario?['nombre_usuario']?.toString() ?? 'Jugador';
     }
   }
@@ -246,7 +249,7 @@ class _AjustesScreenState extends State<AjustesScreen>
 
       if (temaGuardado != null && temaGuardado.trim().isNotEmpty) {
         temaActual = temaGuardado;
-        tema = AppThemes.getById(temaActual);
+        tema = AppThemes.lunar;
       }
     });
   }
@@ -420,7 +423,7 @@ class _AjustesScreenState extends State<AjustesScreen>
     final size = MediaQuery.of(context).size;
 
     return Scaffold(
-      backgroundColor: tema.fondo,
+      backgroundColor: Noche.fondo,
       body: SafeArea(
         child: Stack(
           children: [
@@ -452,24 +455,16 @@ class _AjustesScreenState extends State<AjustesScreen>
                             subtitle: notificacionesActivas
                                 ? 'Activas'
                                 : 'Desactivadas',
-                            iconColor: tema.primario,
+                            iconColor: const Color(0xFF8B5CF6),
                             iconBg: tema.suavePrimario,
                             onTap: () => abrirModal('notificaciones'),
                             trailing: buildStatusPill(),
                           ),
                           buildOptionCard(
-                            icon: Icons.color_lens_outlined,
-                            title: 'Tema visual',
-                            subtitle: '${tema.nombre} • ${tema.descripcion}',
-                            iconColor: tema.secundario,
-                            iconBg: tema.suaveSecundario,
-                            onTap: () => abrirModal('tema'),
-                          ),
-                          buildOptionCard(
                             icon: Icons.shield_outlined,
                             title: 'Seguridad',
                             subtitle: 'Sesión, confirmaciones y protección',
-                            iconColor: tema.aviso,
+                            iconColor: const Color(0xFFF59E0B),
                             iconBg: const Color(0xFFFFFBEB),
                             onTap: () => abrirModal('seguridad'),
                           ),
@@ -477,7 +472,7 @@ class _AjustesScreenState extends State<AjustesScreen>
                             icon: Icons.sports_esports_outlined,
                             title: 'Información de la app',
                             subtitle: '$appNombre v$appVersion • Misiones y progreso',
-                            iconColor: Colors.white,
+                            iconColor: const Color(0xFF0EA5E9),
                             iconBg: tema.primario,
                             onTap: () => abrirModal('app'),
                           ),
@@ -516,48 +511,7 @@ class _AjustesScreenState extends State<AjustesScreen>
   }
 
   Widget buildBackground(Size size) {
-    return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned(
-            top: -95,
-            right: -90,
-            child: Container(
-              width: 280,
-              height: 280,
-              decoration: BoxDecoration(
-                color: tema.primario.withOpacity(0.33),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -45,
-            right: 15,
-            child: Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                color: tema.secundario.withOpacity(0.2),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          animatedBubble(
-            top: size.height * 0.08,
-            left: size.width * 0.08,
-            color: Colors.white.withOpacity(0.14),
-            icon: Icons.settings,
-          ),
-          animatedBubble(
-            top: size.height * 0.15,
-            right: size.width * 0.1,
-            color: tema.secundario.withOpacity(0.2),
-            icon: Icons.person,
-          ),
-        ],
-      ),
-    );
+    return const Positioned.fill(child: NocheFondo());
   }
 
   Widget animatedBubble({
@@ -596,57 +550,11 @@ class _AjustesScreenState extends State<AjustesScreen>
   }
 
   Widget buildHeader() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 16),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: regresar,
-            child: Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: tema.primario,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: tema.borde,
-                  width: 2,
-                ),
-              ),
-              child: const Icon(
-                Icons.chevron_left,
-                color: Colors.white,
-                size: 28,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          const Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Ajustes',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                SizedBox(height: 3),
-                Text(
-                  'Cuenta, preferencias y sesión',
-                  style: TextStyle(
-                    color: Color(0xFFC7D2FE),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return EncabezadoNoche(
+      titulo: 'Ajustes',
+      subtitulo: 'Cuenta, preferencias y sesión',
+      icono: Icons.settings_rounded,
+      onAtras: regresar,
     );
   }
 
@@ -654,70 +562,96 @@ class _AjustesScreenState extends State<AjustesScreen>
     return GestureDetector(
       onTap: () => abrirModal('perfil'),
       child: Container(
-        padding: const EdgeInsets.all(24),
         margin: const EdgeInsets.only(bottom: 14),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(28),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.08),
-              blurRadius: 15,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Column(
+        padding: const EdgeInsets.all(20),
+        decoration: Noche.panelDecoracion(radio: 26),
+        child: Row(
           children: [
             Container(
-              width: 82,
-              height: 82,
+              width: 84,
+              height: 84,
+              padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
-                color: tema.primario,
                 shape: BoxShape.circle,
-                border: Border.all(
-                  color: tema.suavePrimario,
-                  width: 4,
+                gradient: const SweepGradient(
+                  colors: [Color(0xFFD946EF), Color(0xFF8B5CF6), Color(0xFF22D3EE), Color(0xFFD946EF)],
                 ),
+                boxShadow: [
+                  BoxShadow(color: Noche.morado.withOpacity(0.55), blurRadius: 18),
+                ],
               ),
-              child: const Icon(
-                Icons.person,
-                color: Colors.white,
-                size: 38,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              nombreVisible,
-              textAlign: TextAlign.center,
-              style: const TextStyle(
-                color: Color(0xFF1E293B),
-                fontSize: 26,
-                fontWeight: FontWeight.w900,
+              child: Container(
+                decoration: const BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [Color(0xFFA78BFA), Color(0xFF6D28D9)],
+                  ),
+                ),
+                child: const Icon(Icons.pets, color: Colors.white, size: 38),
               ),
             ),
-            const SizedBox(height: 4),
-            const Text(
-              'Toca para ver información del perfil',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: Color(0xFF64748B),
-                fontSize: 13,
-                fontWeight: FontWeight.w800,
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    nombreVisible,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(Icons.mail_outline_rounded, size: 15, color: Noche.textoSuave),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          usuario?['correo']?.toString() ?? 'Sin correo registrado',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Noche.textoSuave,
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(Icons.star_rounded, size: 17, color: Color(0xFFFACC15)),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Nivel ${usuario?['nivel'] ?? 0} • ${usuario?['exp'] ?? 0} XP',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  const Text(
+                    'Toca para ver tu perfil',
+                    style: TextStyle(
+                      color: Noche.lila,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 8),
-            MiniProfileRow(
-              icon: Icons.mail_outline,
-              color: const Color(0xFF64748B),
-              text: usuario?['correo']?.toString() ?? 'Sin correo registrado',
-            ),
-            MiniProfileRow(
-              icon: Icons.flash_on_outlined,
-              color: tema.barraXp,
-              text:
-                  'Nivel ${usuario?['nivel'] ?? 0} • ${usuario?['exp'] ?? 0} XP',
-            ),
+            const Icon(Icons.chevron_right_rounded, color: Noche.textoSuave),
           ],
         ),
       ),
@@ -733,69 +667,61 @@ class _AjustesScreenState extends State<AjustesScreen>
     required VoidCallback onTap,
     Widget? trailing,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        margin: const EdgeInsets.only(bottom: 12),
-        decoration: BoxDecoration(
-          color: Colors.white,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
           borderRadius: BorderRadius.circular(22),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.08),
-              blurRadius: 15,
-              offset: const Offset(0, 8),
-            ),
-          ],
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 44,
-              height: 44,
-              decoration: BoxDecoration(
-                color: iconBg,
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                icon,
-                color: iconColor,
-                size: 22,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: const TextStyle(
-                      color: Color(0xFF1E293B),
-                      fontSize: 16,
-                      fontWeight: FontWeight.w900,
+          onTap: onTap,
+          child: Ink(
+            padding: const EdgeInsets.all(16),
+            decoration: Noche.panelDecoracion(),
+            child: Row(
+              children: [
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(15),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [iconColor.withOpacity(0.75), iconColor],
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: const TextStyle(
-                      color: Color(0xFF64748B),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                    ),
+                  child: Icon(icon, color: Colors.white, size: 23),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: const TextStyle(
+                          color: Noche.textoSuave,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
+                ),
+                if (trailing != null) trailing,
+                const Icon(Icons.chevron_right_rounded, color: Noche.textoSuave, size: 24),
+              ],
             ),
-            if (trailing != null) trailing,
-            const Icon(
-              Icons.chevron_right,
-              color: Color(0xFF94A3B8),
-              size: 22,
-            ),
-          ],
+          ),
         ),
       ),
     );

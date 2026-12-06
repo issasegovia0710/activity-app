@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import '../config/app_themes.dart';
+import '../config/night_theme.dart';
+import '../widgets/noche_fondo.dart';
+import '../widgets/noche_widgets.dart';
 import '../services/api_service.dart';
 
 const List<Map<String, dynamic>> prioridadesDay = [
@@ -72,7 +75,7 @@ class ActivitisDashDayScreen extends StatefulWidget {
 
 class _ActivitisDashDayScreenState extends State<ActivitisDashDayScreen>
     with TickerProviderStateMixin {
-  ActivityTheme tema = AppThemes.clasico;
+  ActivityTheme tema = AppThemes.lunar;
 
   final TextEditingController nombreController = TextEditingController();
   final TextEditingController descripcionController = TextEditingController();
@@ -167,9 +170,9 @@ class _ActivitisDashDayScreenState extends State<ActivitisDashDayScreen>
       final temaDirecto = args['tema'];
 
       if (temaDirecto is ActivityTheme) {
-        tema = temaDirecto;
+        tema = AppThemes.lunar;
       } else {
-        tema = AppThemes.getById(args['temaId']?.toString());
+        tema = AppThemes.lunar;
       }
     }
   }
@@ -789,7 +792,7 @@ class _ActivitisDashDayScreenState extends State<ActivitisDashDayScreen>
     final size = MediaQuery.of(context).size;
 
     return Scaffold(
-      backgroundColor: tema.fondo,
+      backgroundColor: Noche.fondo,
       body: SafeArea(
         child: Stack(
           children: [
@@ -814,61 +817,7 @@ class _ActivitisDashDayScreenState extends State<ActivitisDashDayScreen>
   }
 
   Widget buildBackground(Size size) {
-    return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned(
-            top: -95,
-            right: -90,
-            child: Container(
-              width: 280,
-              height: 280,
-              decoration: BoxDecoration(
-                color: tema.primario.withOpacity(0.28),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -60,
-            left: -75,
-            child: Container(
-              width: 230,
-              height: 230,
-              decoration: BoxDecoration(
-                color: tema.secundario.withOpacity(0.18),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          AnimatedBuilder(
-            animation: floatAnimation,
-            builder: (context, child) {
-              return Positioned(
-                top: size.height * 0.10 + floatAnimation.value,
-                left: 26,
-                child: Container(
-                  width: 58,
-                  height: 58,
-                  decoration: BoxDecoration(
-                    color: tema.barraXp.withOpacity(0.20),
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: tema.borde.withOpacity(0.35),
-                    ),
-                  ),
-                  child: const Icon(
-                    Icons.auto_awesome_outlined,
-                    color: Colors.white,
-                    size: 25,
-                  ),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-    );
+    return const Positioned.fill(child: NocheFondo());
   }
 
   Widget buildContent() {
@@ -901,153 +850,42 @@ class _ActivitisDashDayScreenState extends State<ActivitisDashDayScreen>
   }
 
   Widget buildHeader() {
-    return Row(
-      children: [
-        GestureDetector(
-          onTap: () {
-            Navigator.pop(context);
-          },
-          child: Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              color: tema.primario,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: tema.borde,
-                width: 2,
-              ),
-            ),
-            child: const Icon(
-              Icons.chevron_left,
-              color: Colors.white,
-              size: 28,
-            ),
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Misiones diarias',
-                style: TextStyle(
-                  color: tema.texto,
-                  fontSize: 28,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                'Rutinas repetibles de vida diaria',
-                style: TextStyle(
-                  color: tema.textoSuave,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ],
-          ),
-        ),
-        GestureDetector(
-          onTap: cargandoMisiones ? null : cargarMisionesDiarias,
-          child: Container(
-            width: 44,
-            height: 44,
-            decoration: BoxDecoration(
-              color: tema.tarjeta,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: tema.borde,
-                width: 1.4,
-              ),
-            ),
-            child: cargandoMisiones
-                ? Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: CircularProgressIndicator(
-                      strokeWidth: 2.2,
-                      color: tema.primario,
-                    ),
-                  )
-                : Icon(
-                    Icons.refresh,
-                    color: tema.primario,
-                    size: 22,
-                  ),
-          ),
+    return EncabezadoNoche(
+      titulo: 'Vida diaria',
+      subtitulo: 'Rutinas repetibles de cada día',
+      icono: Icons.event_available_rounded,
+      acciones: [
+        BotonRedondoNoche(
+          icono: Icons.refresh,
+          tooltip: 'Recargar',
+          cargando: cargandoMisiones,
+          onTap: cargarMisionesDiarias,
         ),
       ],
     );
   }
 
   Widget buildIntroCard() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: tema.primario,
-        borderRadius: BorderRadius.circular(26),
-        boxShadow: [
-          BoxShadow(
-            color: tema.primario.withOpacity(0.22),
-            blurRadius: 18,
-            offset: const Offset(0, 10),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 54,
-            height: 54,
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.18),
-              borderRadius: BorderRadius.circular(18),
-            ),
-            child: const Icon(
-              Icons.repeat_on_outlined,
-              color: Colors.white,
-              size: 30,
-            ),
-          ),
-          const SizedBox(width: 14),
-          const Expanded(
-            child: Text(
-              'Estas misiones no penalizan. Si hoy toca y la cumples, ganas XP una vez. Si no la haces, mañana vuelve a intentar sin castigo.',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                height: 1.35,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ],
-      ),
+    return const TarjetaInfoNoche(
+      icono: Icons.repeat_on_rounded,
+      color: Color(0xFF0EA5E9),
+      titulo: 'Sin castigo',
+      texto: 'Estas misiones no penalizan. Si hoy toca y la cumples, ganas XP una vez. Si no la haces, mañana vuelves a intentar.',
     );
   }
 
   Widget buildActionsCard() {
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: tema.tarjeta,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(
-          color: tema.borde,
-          width: 1.4,
-        ),
-      ),
+    return PanelNoche(
+      padding: const EdgeInsets.all(14),
       child: Row(
         children: [
           Expanded(
             child: Text(
               mostrarPanelAgregar
-                  ? 'Panel de nueva misión abierto'
-                  : 'Administra tus misiones actuales de vida diaria.',
-              style: TextStyle(
-                color: tema.textoSuave,
+                  ? 'Llena los datos de tu nueva rutina.'
+                  : 'Agrega, pausa o borra tus rutinas de vida diaria.',
+              style: const TextStyle(
+                color: Noche.textoSuave,
                 fontSize: 13,
                 fontWeight: FontWeight.w800,
                 height: 1.35,
@@ -1055,7 +893,10 @@ class _ActivitisDashDayScreenState extends State<ActivitisDashDayScreen>
             ),
           ),
           const SizedBox(width: 12),
-          GestureDetector(
+          BotonNoche(
+            texto: mostrarPanelAgregar ? 'Cerrar' : 'Agregar',
+            icono: mostrarPanelAgregar ? Icons.close : Icons.add,
+            color: mostrarPanelAgregar ? tema.peligro : Noche.moradoFuerte,
             onTap: guardandoMision
                 ? null
                 : () {
@@ -1065,42 +906,6 @@ class _ActivitisDashDayScreenState extends State<ActivitisDashDayScreen>
                       abrirPanelAgregar();
                     }
                   },
-            child: Container(
-              padding: const EdgeInsets.symmetric(
-                horizontal: 14,
-                vertical: 11,
-              ),
-              decoration: BoxDecoration(
-                color: mostrarPanelAgregar ? tema.peligro : tema.primario,
-                borderRadius: BorderRadius.circular(999),
-                boxShadow: [
-                  BoxShadow(
-                    color: (mostrarPanelAgregar ? tema.peligro : tema.primario)
-                        .withOpacity(0.18),
-                    blurRadius: 10,
-                    offset: const Offset(0, 5),
-                  ),
-                ],
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    mostrarPanelAgregar ? Icons.close : Icons.add,
-                    color: Colors.white,
-                    size: 18,
-                  ),
-                  const SizedBox(width: 6),
-                  Text(
-                    mostrarPanelAgregar ? 'Cerrar' : 'Agregar',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-            ),
           ),
         ],
       ),
@@ -1603,36 +1408,89 @@ class _ActivitisDashDayScreenState extends State<ActivitisDashDayScreen>
   }
 
   Widget buildMissionsList() {
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: tema.tarjeta,
-        borderRadius: BorderRadius.circular(28),
-        border: Border.all(
-          color: tema.borde,
-          width: 1.4,
-        ),
-      ),
+    final activas = misiones.where((m) => m['activa'] == true).length;
+
+    return PanelNoche(
+      radio: 26,
+      padding: const EdgeInsets.all(16),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          buildSectionTitle(
-            icon: Icons.list_alt_outlined,
-            title: 'Misiones actuales',
-            subtitle: cargandoMisiones
-                ? 'Consultando misiones...'
-                : '${misiones.length} misiones de vida diaria',
+          Row(
+            children: [
+              const Icon(Icons.event_note_rounded, color: Noche.rosa, size: 28),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Mis rutinas',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 21,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                    Text(
+                      cargandoMisiones
+                          ? 'Consultando...'
+                          : '${misiones.length} rutinas · $activas activas',
+                      style: const TextStyle(
+                        color: Noche.textoSuave,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
           const SizedBox(height: 14),
           if (cargandoMisiones && misiones.isEmpty)
-            buildLoadingState()
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 30),
+              child: Center(child: CircularProgressIndicator(color: Colors.white)),
+            )
           else if (misiones.isEmpty)
-            buildEmptyState()
+            Container(
+              padding: const EdgeInsets.all(22),
+              decoration: BoxDecoration(
+                color: Colors.white.withOpacity(0.06),
+                borderRadius: BorderRadius.circular(18),
+              ),
+              child: const Column(
+                children: [
+                  Icon(Icons.nights_stay_rounded, color: Noche.lila, size: 38),
+                  SizedBox(height: 8),
+                  Text(
+                    'Aún no tienes rutinas. Toca "Agregar" para crear la primera.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: Noche.textoSuave,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ],
+              ),
+            )
           else
-            Column(
-              children: misiones.map((mision) {
-                return buildMissionCard(mision);
-              }).toList(),
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final columnas = constraints.maxWidth >= 860 ? 2 : 1;
+                const espacio = 12.0;
+                final ancho = ((constraints.maxWidth - espacio * (columnas - 1)) / columnas)
+                    .floorToDouble();
+
+                return Wrap(
+                  spacing: espacio,
+                  runSpacing: espacio,
+                  children: misiones.map((mision) {
+                    return SizedBox(width: ancho, child: buildMissionCard(mision));
+                  }).toList(),
+                );
+              },
             ),
         ],
       ),
@@ -1714,168 +1572,149 @@ class _ActivitisDashDayScreenState extends State<ActivitisDashDayScreen>
 
   Widget buildMissionCard(Map<String, dynamic> mision) {
     final dias = obtenerDiasComoSet(mision['dias']);
-
     final prioridadTexto = mision['prioridad']?.toString() ?? 'media';
     final color = colorPrioridad(prioridadTexto);
     final estaActiva = mision['activa'] == true;
     final id = toInt(mision['id'], 0);
     final accionando = idAccionando == id;
+    final descripcion = (mision['descripcion'] ?? '').toString().trim();
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: estaActiva
-            ? mezclarConTema(tema.primario, 0.06)
-            : mezclarConTema(tema.textoSuave, 0.08),
         borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: estaActiva ? tema.primario.withOpacity(0.25) : tema.borde,
-          width: 1.2,
-        ),
-      ),
-      child: Column(
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 48,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: estaActiva ? tema.primario : tema.textoSuave,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: accionando
-                    ? const Padding(
-                        padding: EdgeInsets.all(12),
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : Icon(
-                        estaActiva
-                            ? Icons.auto_awesome_motion_outlined
-                            : Icons.pause_circle_outline,
-                        color: Colors.white,
-                        size: 24,
-                      ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      mision['nombre']?.toString() ?? 'Misión',
-                      style: TextStyle(
-                        color: tema.texto,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      mision['descripcion']?.toString() ?? 'Sin descripción',
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: tema.textoSuave,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        height: 1.3,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              GestureDetector(
-                onTap: accionando
-                    ? null
-                    : () {
-                        confirmarEliminar(mision);
-                      },
-                child: Container(
-                  width: 38,
-                  height: 38,
-                  decoration: BoxDecoration(
-                    color: tema.peligro.withOpacity(0.12),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.delete_outline,
-                    color: tema.peligro,
-                    size: 20,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              buildMissionBadge(
-                icon: Icons.calendar_month_outlined,
-                text: etiquetaDias(dias),
-                color: tema.primario,
-              ),
-              buildMissionBadge(
-                icon: Icons.schedule_outlined,
-                text: mision['hora']?.toString() ?? '08:00',
-                color: tema.barraXp,
-              ),
-              buildMissionBadge(
-                icon: Icons.priority_high,
-                text: prioridadTexto,
-                color: color,
-              ),
-              buildMissionBadge(
-                icon: Icons.flash_on,
-                text: '${mision['valor_exp'] ?? 0} XP',
-                color: tema.aviso,
-              ),
-              buildMissionBadge(
-                icon: estaActiva
-                    ? Icons.check_circle_outline
-                    : Icons.pause_circle_outline,
-                text: estaActiva ? 'Activa' : 'Pausada',
-                color: estaActiva ? tema.exito : tema.textoSuave,
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              Expanded(
-                child: GestureDetector(
-                  onTap: accionando
-                      ? null
-                      : () {
-                          alternarActiva(mision);
-                        },
-                  child: Container(
-                    height: 38,
-                    decoration: BoxDecoration(
-                      color: estaActiva ? tema.aviso : tema.exito,
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      estaActiva ? 'Pausar' : 'Activar',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withOpacity(0.22),
+            blurRadius: 14,
+            offset: const Offset(0, 6),
           ),
         ],
+      ),
+      child: Material(
+        color: estaActiva ? const Color(0xFFEFF8FF) : const Color(0xFFF1F0F7),
+        clipBehavior: Clip.antiAlias,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        child: Stack(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 10, 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: estaActiva
+                                ? const [Color(0xFF38BDF8), Color(0xFF0284C7)]
+                                : const [Color(0xFFA1A1AA), Color(0xFF71717A)],
+                          ),
+                          borderRadius: BorderRadius.circular(15),
+                        ),
+                        child: accionando
+                            ? const Padding(
+                                padding: EdgeInsets.all(12),
+                                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                              )
+                            : Icon(
+                                estaActiva ? Icons.event_available_rounded : Icons.pause_rounded,
+                                color: Colors.white,
+                                size: 24,
+                              ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              mision['nombre']?.toString() ?? 'Rutina',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Noche.tarjetaTexto,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w900,
+                              ),
+                            ),
+                            Text(
+                              descripcion.isEmpty ? 'Sin descripción' : descripcion,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                color: Noche.tarjetaTextoSuave,
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Tooltip(
+                        message: estaActiva ? 'Pausar' : 'Activar',
+                        child: Switch(
+                          value: estaActiva,
+                          activeColor: Colors.white,
+                          activeTrackColor: const Color(0xFF0EA5E9),
+                          onChanged: accionando ? null : (_) => alternarActiva(mision),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Eliminar',
+                        onPressed: accionando ? null : () => confirmarEliminar(mision),
+                        icon: Icon(Icons.delete_outline_rounded, color: tema.peligro),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      buildMissionBadge(
+                        icon: Icons.calendar_month_outlined,
+                        text: etiquetaDias(dias),
+                        color: tema.primario,
+                      ),
+                      buildMissionBadge(
+                        icon: Icons.schedule_outlined,
+                        text: mision['hora']?.toString() ?? '08:00',
+                        color: const Color(0xFFD97706),
+                      ),
+                      buildMissionBadge(
+                        icon: Icons.priority_high,
+                        text: prioridadTexto,
+                        color: color,
+                      ),
+                      buildMissionBadge(
+                        icon: Icons.bolt_rounded,
+                        text: '${mision['valor_exp'] ?? 0} XP',
+                        color: const Color(0xFFB45309),
+                      ),
+                      buildMissionBadge(
+                        icon: estaActiva ? Icons.check_circle_outline : Icons.pause_circle_outline,
+                        text: estaActiva ? 'Activa' : 'Pausada',
+                        color: estaActiva ? tema.exito : tema.textoSuave,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: Container(
+                width: 5,
+                color: estaActiva ? const Color(0xFF0EA5E9) : const Color(0xFFA1A1AA),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

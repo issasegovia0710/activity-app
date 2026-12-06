@@ -86,6 +86,26 @@ class AppThemes {
     peligro: Color(0xFFEF4444),
   );
 
+  /// Tema de la noche en el bosque (el del tablero nuevo). Tarjetas claras sobre fondo nocturno.
+  static const ActivityTheme lunar = ActivityTheme(
+    id: 'lunar',
+    nombre: 'Noche lunar',
+    descripcion: 'Cielo nocturno morado con tarjetas claras.',
+    icono: Icons.nights_stay_outlined,
+    fondo: Color(0xFF130F36),
+    fondoSecundario: Color(0xFF2A1F6E),
+    tarjeta: Color(0xFFF7F5FF),
+    primario: Color(0xFF7C3AED),
+    secundario: Color(0xFFD946EF),
+    barraXp: Color(0xFFF59E0B),
+    texto: Color(0xFF1E1B4B),
+    textoSuave: Color(0xFF6B6894),
+    borde: Color(0xFFDDD6FE),
+    exito: Color(0xFF16A34A),
+    aviso: Color(0xFFF59E0B),
+    peligro: Color(0xFFE11D48),
+  );
+
   static const ActivityTheme bosque = ActivityTheme(
     id: 'bosque',
     nombre: 'Verde limpio',
@@ -163,6 +183,7 @@ class AppThemes {
   );
 
   static const List<ActivityTheme> todos = [
+    lunar,
     clasico,
     bosque,
     noche,

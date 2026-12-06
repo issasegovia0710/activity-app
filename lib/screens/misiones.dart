@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import '../config/app_themes.dart';
+import '../config/night_theme.dart';
+import '../widgets/noche_fondo.dart';
+import '../widgets/noche_widgets.dart';
 import '../services/api_service.dart';
 import '../widgets/ia_redaccion.dart';
 import '../utils/notificaciones_tareas.dart';
@@ -107,7 +110,7 @@ class MisionesScreen extends StatefulWidget {
 
 class _MisionesScreenState extends State<MisionesScreen>
     with TickerProviderStateMixin {
-  ActivityTheme tema = AppThemes.clasico;
+  ActivityTheme tema = AppThemes.lunar;
   Map<String, dynamic>? usuario;
 
   List<Map<String, dynamic>> tipos = [];
@@ -248,7 +251,7 @@ class _MisionesScreenState extends State<MisionesScreen>
           ? Map<String, dynamic>.from(args['usuario'])
           : null;
 
-      tema = AppThemes.getById(args['temaId']?.toString());
+      tema = AppThemes.lunar;
     }
 
     cargarTipos();
@@ -1035,7 +1038,7 @@ class _MisionesScreenState extends State<MisionesScreen>
     final size = MediaQuery.of(context).size;
 
     return Scaffold(
-      backgroundColor: tema.fondo,
+      backgroundColor: Noche.fondo,
       body: SafeArea(
         child: Stack(
           children: [
@@ -1061,48 +1064,7 @@ class _MisionesScreenState extends State<MisionesScreen>
   }
 
   Widget buildBackground(Size size) {
-    return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned(
-            top: -95,
-            right: -90,
-            child: Container(
-              width: 280,
-              height: 280,
-              decoration: BoxDecoration(
-                color: tema.primario.withOpacity(0.33),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -45,
-            right: 15,
-            child: Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                color: tema.secundario.withOpacity(0.2),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          animatedBubble(
-            top: size.height * 0.08,
-            left: size.width * 0.08,
-            color: tema.primario.withOpacity(0.2),
-            icon: Icons.flag,
-          ),
-          animatedBubble(
-            top: size.height * 0.15,
-            right: size.width * 0.1,
-            color: tema.barraXp.withOpacity(0.2),
-            icon: Icons.rocket_launch,
-          ),
-        ],
-      ),
-    );
+    return const Positioned.fill(child: NocheFondo());
   }
 
   Widget animatedBubble({
@@ -1158,123 +1120,28 @@ class _MisionesScreenState extends State<MisionesScreen>
   }
 
   Widget buildHeader() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () {
-              Navigator.pop(context);
-            },
-            child: Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: tema.primario,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: tema.borde,
-                  width: 2,
-                ),
-              ),
-              child: const Icon(
-                Icons.chevron_left,
-                color: Colors.white,
-                size: 28,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'Misiones',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  '${usuario?['nombre_usuario'] ?? 'Jugador'}, crea o revisa tus categorías',
-                  style: TextStyle(
-                    color: tema.borde,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+    return EncabezadoNoche(
+      titulo: 'Misiones',
+      subtitulo: '${usuario?['nombre_usuario'] ?? 'Jugador'}, crea o revisa tus categorías',
+      icono: Icons.flag_rounded,
+      acciones: [
+        BotonRedondoNoche(
+          icono: Icons.refresh,
+          tooltip: 'Recargar',
+          cargando: cargandoTipos,
+          onTap: cargarTipos,
+        ),
+      ],
     );
   }
 
   Widget buildInfoCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: tema.tarjeta,
-        borderRadius: BorderRadius.circular(22),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 14,
-            offset: const Offset(0, 7),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 48,
-            height: 48,
-            decoration: BoxDecoration(
-              color: tema.primario,
-              borderRadius: BorderRadius.circular(17),
-              border: Border.all(
-                color: tema.borde,
-                width: 3,
-              ),
-            ),
-            child: const Icon(
-              Icons.album_outlined,
-              color: Colors.white,
-              size: 25,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Categorías de misiones',
-                  style: TextStyle(
-                    color: tema.texto,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Busca, abre o crea misiones dentro de cada categoría.',
-                  style: TextStyle(
-                    color: tema.textoSuave,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    height: 1.3,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+    return const Padding(
+      padding: EdgeInsets.only(bottom: 10),
+      child: TarjetaInfoNoche(
+        icono: Icons.category_rounded,
+        titulo: 'Categorías de misiones',
+        texto: 'Busca, abre o crea misiones dentro de cada categoría.',
       ),
     );
   }
@@ -1356,30 +1223,13 @@ class _MisionesScreenState extends State<MisionesScreen>
   }
 
   Widget buildNewMissionButton() {
-    return Container(
-      width: double.infinity,
-      height: 42,
-      margin: const EdgeInsets.only(bottom: 12),
-      child: FilledButton.icon(
-        onPressed: () => abrirFormulario(null),
-        icon: const Icon(
-          Icons.add_circle_outline,
-          size: 20,
-        ),
-        label: const Text(
-          'Crear nueva misión',
-          style: TextStyle(
-            fontWeight: FontWeight.w900,
-            fontSize: 13,
-          ),
-        ),
-        style: FilledButton.styleFrom(
-          backgroundColor: tema.primario,
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(999),
-          ),
-        ),
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: BotonNoche(
+        texto: 'Crear nueva misión',
+        icono: Icons.add_circle_outline,
+        expandido: true,
+        onTap: () => abrirFormulario(null),
       ),
     );
   }

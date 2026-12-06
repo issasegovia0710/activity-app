@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../config/night_theme.dart';
 import '../services/api_service.dart';
 import 'ia_redaccion.dart';
+import 'prioridad_dialogo.dart';
 
 /// Abre el detalle de una misión: notas (con IA) y submisiones.
 /// Regresa 'completar' si el usuario pidió completar la misión.
@@ -207,6 +208,21 @@ class _MisionDetalleSheetState extends State<MisionDetalleSheet> {
     }
   }
 
+  Future<void> cambiarPrioridad() async {
+    final cambio = await gestionarPrioridad(context, widget.mision);
+    if (!cambio || !mounted) return;
+
+    try {
+      final response = await ApiService.get('/actividades/$id');
+      if (!mounted) return;
+      if (response is Map && response['actividad'] is Map) {
+        setState(() {
+          widget.mision['orden_prioridad'] = response['actividad']['orden_prioridad'];
+        });
+      }
+    } catch (_) {}
+  }
+
   void mostrarError(String mensaje) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
@@ -282,6 +298,26 @@ class _MisionDetalleSheetState extends State<MisionDetalleSheet> {
                     _chip(Icons.flag_outlined, 'Final ${widget.mision['fechaFinTexto']}', Noche.moradoFuerte, const Color(0xFFEDE9FE)),
                 ],
               ),
+              if (editable && sePuedePriorizar(widget.mision)) ...[
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    const Text(
+                      'Prioridad:',
+                      style: TextStyle(
+                        color: Noche.tarjetaTextoSuave,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    ChipPrioridad(
+                      orden: leerOrdenPrioridad(widget.mision['orden_prioridad']),
+                      onTap: cambiarPrioridad,
+                    ),
+                  ],
+                ),
+              ],
               if (aviso != null) ...[
                 const SizedBox(height: 14),
                 Container(

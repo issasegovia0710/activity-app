@@ -5,6 +5,7 @@ import '../config/night_theme.dart';
 import '../services/api_service.dart';
 import '../widgets/mascota_animada.dart';
 import '../widgets/noche_fondo.dart';
+import '../widgets/noche_widgets.dart';
 
 /// Sección de la mascota: convivir con ella y subirla de nivel con tu XP.
 /// Cada nivel de la mascota da +1% de XP en tus misiones.
@@ -117,6 +118,10 @@ class _MascotaScreenState extends State<MascotaScreen> {
         mascotaKey.currentState?.reaccionar(
           expresionDesdeTexto(response['reaccion']?.toString()),
         );
+        final texto = response['mensaje']?.toString();
+        if (texto != null && texto.isNotEmpty) {
+          mascotaKey.currentState?.decir(texto);
+        }
       }
     } catch (e) {
       avisar(limpiarError(e), error: true);
@@ -344,31 +349,15 @@ class _MascotaScreenState extends State<MascotaScreen> {
   }
 
   Widget buildBarra() {
-    return Row(
-      children: [
-        IconButton(
-          onPressed: () => Navigator.pop(context),
-          style: IconButton.styleFrom(
-            backgroundColor: const Color(0xFF2A2270).withOpacity(0.9),
-          ),
-          icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-        ),
-        const SizedBox(width: 10),
-        const Icon(Icons.pets, color: Noche.lila),
-        const SizedBox(width: 8),
-        const Expanded(
-          child: Text(
-            'Mascota',
-            style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900),
-          ),
-        ),
-        IconButton(
+    return EncabezadoNoche(
+      titulo: 'Mascota',
+      subtitulo: 'Cuídala y súbela de nivel para ganar más XP',
+      icono: Icons.pets,
+      acciones: [
+        BotonRedondoNoche(
+          icono: Icons.refresh,
           tooltip: 'Recargar',
-          onPressed: cargar,
-          style: IconButton.styleFrom(
-            backgroundColor: const Color(0xFF2A2270).withOpacity(0.9),
-          ),
-          icon: const Icon(Icons.refresh, color: Colors.white),
+          onTap: cargar,
         ),
       ],
     );
@@ -418,7 +407,14 @@ class _MascotaScreenState extends State<MascotaScreen> {
                   key: mascotaKey,
                   alto: alto,
                   mostrarSombra: false,
-                  dormida: estado == 'dormida',
+                  dormida: estado == 'dormida' || esHoraDeDormir(),
+                  hablar: true,
+                  frasesExtra: () => [
+                    '¡Gracias por cuidarme! 💜',
+                    'Cada nivel mío te da +1% de XP 🐾',
+                    if (animo < 50) 'Me siento un poco aburrida... ¿jugamos?',
+                    if (animo >= 80) '¡Estoy súper feliz!',
+                  ],
                 ),
               ),
             ],

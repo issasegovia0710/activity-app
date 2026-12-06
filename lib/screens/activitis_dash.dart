@@ -1,7 +1,11 @@
 import 'package:flutter/material.dart';
 import '../config/app_themes.dart';
+import '../config/night_theme.dart';
+import '../widgets/noche_fondo.dart';
+import '../widgets/noche_widgets.dart';
 import '../services/api_service.dart';
 import '../widgets/ia_redaccion.dart';
+import '../widgets/prioridad_dialogo.dart';
 
 const List<Map<String, dynamic>> prioridadesActivitis = [
   {'id': 1, 'nombre': 'baja', 'etiqueta': 'Baja'},
@@ -18,7 +22,7 @@ class ActivitisDashScreen extends StatefulWidget {
 
 class _ActivitisDashScreenState extends State<ActivitisDashScreen>
     with TickerProviderStateMixin {
-  ActivityTheme tema = AppThemes.clasico;
+  ActivityTheme tema = AppThemes.lunar;
 
   String tipo = '';
   Map<String, dynamic>? categoria;
@@ -128,9 +132,9 @@ class _ActivitisDashScreenState extends State<ActivitisDashScreen>
       final temaDirecto = args['tema'];
 
       if (temaDirecto is ActivityTheme) {
-        tema = temaDirecto;
+        tema = AppThemes.lunar;
       } else {
-        tema = AppThemes.getById(args['temaId']?.toString());
+        tema = AppThemes.lunar;
       }
     }
 
@@ -1024,6 +1028,21 @@ Future<void> guardarEdicion() async {
     }
   }
 
+  Future<void> cambiarPrioridad(Map<String, dynamic> actividad) async {
+    final ocupadas = actividades
+        .where((a) => sePuedePriorizar(a) && leerOrdenPrioridad(a['orden_prioridad']) != null)
+        .length;
+    final yaTiene = leerOrdenPrioridad(actividad['orden_prioridad']) != null;
+
+    final cambio = await gestionarPrioridad(
+      context,
+      actividad,
+      siguienteLugar: yaTiene ? ocupadas : ocupadas + 1,
+    );
+
+    if (cambio && mounted) await cargarActividades();
+  }
+
   Future<void> cambiarEstatusRapido(Map<String, dynamic> actividad) async {
     final nuevoEstatus = esTerminada(actividad['estatus'])
         ? 'pendiente'
@@ -1043,10 +1062,30 @@ Future<void> guardarEdicion() async {
     };
 
     try {
-      await ApiService.put(
-        '/actividades/${actividad['id']}',
-        actividadActualizada,
-      );
+      if (nuevoEstatus == 'completada') {
+        // Completar de verdad: da XP (con bono de mascota) y cierra submisiones.
+        final response = await ApiService.put('/actividades/${actividad['id']}/completar');
+
+        if (mounted && response is Map) {
+          final xp = response['exp_ganada'] ?? actividad['valor_exp'] ?? 0;
+          final bono = response['bono_mascota_porcentaje'] ?? 0;
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.floating,
+              backgroundColor: const Color(0xFF312E81),
+              content: Text(
+                '¡Misión completada! +$xp XP${'$bono' != '0' ? ' (incluye +$bono% de tu mascota)' : ''}',
+                style: const TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          );
+        }
+      } else {
+        await ApiService.put(
+          '/actividades/${actividad['id']}',
+          actividadActualizada,
+        );
+      }
 
       await cargarActividades();
     } catch (error) {
@@ -1334,7 +1373,7 @@ Future<void> guardarEdicion() async {
     final size = MediaQuery.of(context).size;
 
     return Scaffold(
-      backgroundColor: tema.fondo,
+      backgroundColor: Noche.fondo,
       body: SafeArea(
         child: Stack(
           children: [
@@ -1360,48 +1399,7 @@ Future<void> guardarEdicion() async {
   }
 
   Widget buildBackground(Size size) {
-    return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned(
-            top: -95,
-            right: -90,
-            child: Container(
-              width: 280,
-              height: 280,
-              decoration: BoxDecoration(
-                color: tema.primario.withOpacity(0.33),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -45,
-            right: 15,
-            child: Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                color: tema.secundario.withOpacity(0.2),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          animatedBubble(
-            top: size.height * 0.08,
-            left: size.width * 0.08,
-            color: tema.primario.withOpacity(0.2),
-            icon: Icons.list,
-          ),
-          animatedBubble(
-            top: size.height * 0.15,
-            right: size.width * 0.1,
-            color: tema.barraXp.withOpacity(0.2),
-            icon: Icons.edit,
-          ),
-        ],
-      ),
-    );
+    return const Positioned.fill(child: NocheFondo());
   }
 
   Widget animatedBubble({
@@ -1449,156 +1447,34 @@ Future<void> guardarEdicion() async {
   }
 
   Widget buildHeader() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 14),
-      child: Row(
-        children: [
-          GestureDetector(
-            onTap: () {
-              Navigator.pop(context);
-            },
-            child: Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: tema.primario,
-                shape: BoxShape.circle,
-                border: Border.all(color: tema.borde, width: 2),
-              ),
-              child: const Icon(
-                Icons.chevron_left,
-                color: Colors.white,
-                size: 28,
-              ),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  tipo.isEmpty ? 'Actividades' : tipo,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    color: tema.texto,
-                    fontSize: 28,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'Busca, filtra y administra actividades',
-                  style: TextStyle(
-                    color: tema.textoSuave,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          GestureDetector(
-            onTap: abrirCreador,
-            child: Container(
-              height: 42,
-              padding: const EdgeInsets.symmetric(horizontal: 13),
-              margin: const EdgeInsets.only(right: 8),
-              decoration: BoxDecoration(
-                color: tema.exito,
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(color: tema.borde, width: 1.5),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.add_task_outlined, color: Colors.white, size: 19),
-                  SizedBox(width: 5),
-                  Text(
-                    'Tarea',
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          GestureDetector(
-            onTap: cargarActividades,
-            child: Container(
-              width: 42,
-              height: 42,
-              decoration: BoxDecoration(
-                color: tema.tarjeta,
-                shape: BoxShape.circle,
-                border: Border.all(color: tema.borde, width: 1.5),
-              ),
-              child: Icon(Icons.refresh, color: tema.primario, size: 23),
-            ),
-          ),
-        ],
-      ),
+    return EncabezadoNoche(
+      titulo: tipo.isEmpty ? 'Actividades' : tipo,
+      subtitulo: 'Busca, filtra y administra actividades',
+      icono: Icons.checklist_rounded,
+      acciones: [
+        BotonNoche(
+          texto: 'Tarea',
+          icono: Icons.add_task_outlined,
+          onTap: abrirCreador,
+        ),
+        BotonRedondoNoche(
+          icono: Icons.refresh,
+          tooltip: 'Recargar',
+          cargando: cargando,
+          onTap: cargarActividades,
+        ),
+      ],
     );
   }
 
   Widget buildInfoCard() {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: tema.tarjeta,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(color: tema.borde.withOpacity(0.75), width: 1.2),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.08),
-            blurRadius: 14,
-            offset: const Offset(0, 7),
-          ),
-        ],
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 50,
-            height: 50,
-            decoration: BoxDecoration(
-              color: obtenerColorCategoria(),
-              borderRadius: BorderRadius.circular(17),
-              border: Border.all(color: tema.borde, width: 3),
-            ),
-            child: Icon(obtenerIconoCategoria(), color: Colors.white, size: 25),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Panel de actividades',
-                  style: TextStyle(
-                    color: tema.texto,
-                    fontSize: 17,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Ordenado por proceso, cierre próximo, apertura y estado.',
-                  style: TextStyle(
-                    color: tema.textoSuave,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    height: 1.3,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: TarjetaInfoNoche(
+        icono: obtenerIconoCategoria(),
+        color: obtenerColorCategoria(),
+        titulo: 'Panel de actividades',
+        texto: 'Ordenado por proceso, cierre próximo, apertura y estado. Toca "Prioridad" para mandarla a tu lista de prioridades.',
       ),
     );
   }
@@ -1731,7 +1607,7 @@ Future<void> guardarEdicion() async {
               decoration: BoxDecoration(
                 color: activo
                     ? tema.tarjeta
-                    : mezclarConTema(tema.primario, 0.08, base: tema.fondo),
+                    : const Color(0xFF2A2270).withOpacity(0.85),
                 borderRadius: BorderRadius.circular(999),
                 border: Border.all(
                   color: activo ? tema.borde : tema.borde.withOpacity(0.45),
@@ -1740,12 +1616,12 @@ Future<void> guardarEdicion() async {
               ),
               child: Row(
                 children: [
-                  Icon(icon, size: 17, color: activo ? color : tema.textoSuave),
+                  Icon(icon, size: 17, color: activo ? color : Colors.white.withOpacity(0.85)),
                   const SizedBox(width: 5),
                   Text(
                     filtro['label'].toString(),
                     style: TextStyle(
-                      color: activo ? tema.texto : tema.textoSuave,
+                      color: activo ? tema.texto : Colors.white.withOpacity(0.9),
                       fontSize: 12,
                       fontWeight: FontWeight.w900,
                     ),
@@ -1765,7 +1641,7 @@ Future<void> guardarEdicion() async {
                     child: Text(
                       count.toString(),
                       style: TextStyle(
-                        color: activo ? color : tema.textoSuave,
+                        color: activo ? color : Colors.white,
                         fontSize: 11,
                         fontWeight: FontWeight.w900,
                       ),
@@ -1908,6 +1784,9 @@ Future<void> guardarEdicion() async {
           onToggleStatus: () => cambiarEstatusRapido(actividad),
           onDescription: () => abrirDescripcion(actividad),
           onChangeEndDate: () => cambiarFechaTerminado(actividad),
+          onPriority: sePuedePriorizar(actividad)
+              ? () => cambiarPrioridad(actividad)
+              : null,
         );
       },
     );
@@ -2514,6 +2393,7 @@ class ActivityCard extends StatefulWidget {
   final VoidCallback onToggleStatus;
   final VoidCallback onDescription;
   final VoidCallback onChangeEndDate;
+  final VoidCallback? onPriority;
 
   const ActivityCard({
     super.key,
@@ -2532,6 +2412,7 @@ class ActivityCard extends StatefulWidget {
     required this.onToggleStatus,
     required this.onDescription,
     required this.onChangeEndDate,
+    this.onPriority,
   });
 
   @override
@@ -2796,6 +2677,19 @@ class _ActivityCardState extends State<ActivityCard>
                       onTap: widget.onEdit,
                     ),
                   ),
+                  if (widget.onPriority != null) ...[
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: buildActionButton(
+                        text: leerOrdenPrioridad(actividad['orden_prioridad']) == null
+                            ? 'Prioridad'
+                            : 'Prioridad #${leerOrdenPrioridad(actividad['orden_prioridad'])}',
+                        icon: Icons.format_list_numbered_rounded,
+                        bg: const Color(0xFF4338CA),
+                        onTap: widget.onPriority!,
+                      ),
+                    ),
+                  ],
                   const SizedBox(width: 8),
                   SizedBox(
                     width: 54,
