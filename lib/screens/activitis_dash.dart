@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../config/app_themes.dart';
 import '../services/api_service.dart';
+import '../widgets/ia_redaccion.dart';
 
 const List<Map<String, dynamic>> prioridadesActivitis = [
   {'id': 1, 'nombre': 'baja', 'etiqueta': 'Baja'},
@@ -30,6 +31,7 @@ class _ActivitisDashScreenState extends State<ActivitisDashScreen>
   String busquedaActividades = '';
 
   final TextEditingController buscadorController = TextEditingController();
+  final TextEditingController descripcionController = TextEditingController();
 
   Map<String, dynamic>? actividadEditando;
   bool mostrarEditor = false;
@@ -141,6 +143,7 @@ class _ActivitisDashScreenState extends State<ActivitisDashScreen>
     floatController.dispose();
     modalController.dispose();
     buscadorController.dispose();
+    descripcionController.dispose();
     super.dispose();
   }
 
@@ -535,6 +538,7 @@ class _ActivitisDashScreenState extends State<ActivitisDashScreen>
 
       nombre = actividad['nombre']?.toString() ?? '';
       descripcion = actividad['descripcion']?.toString() ?? '';
+      descripcionController.text = descripcion;
       prioridad = actividad['prioridad']?.toString() ?? 'media';
 
       duracionHoras = actividad['duracion_horas'] == null
@@ -559,6 +563,7 @@ class _ActivitisDashScreenState extends State<ActivitisDashScreen>
       mostrarEditor = true;
       nombre = '';
       descripcion = '';
+      descripcionController.clear();
       prioridad = 'media';
       duracionHoras = '1';
       estatus = 'pendiente';
@@ -2035,17 +2040,53 @@ Future<void> guardarEdicion() async {
             });
           },
         ),
-        buildLabel('Descripción'),
-        buildTextInput(
-          value: descripcion,
-          icon: Icons.description_outlined,
-          hint: 'Descripción',
-          multiline: true,
-          onChanged: (value) {
-            setState(() {
-              descripcion = value;
-            });
-          },
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(child: buildLabel('Notas / descripción')),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: BotonRedactarIA(
+                controller: descripcionController,
+                titulo: () => nombre,
+                onCambio: (texto) {
+                  setState(() {
+                    descripcion = texto;
+                  });
+                },
+              ),
+            ),
+          ],
+        ),
+        Container(
+          constraints: const BoxConstraints(minHeight: 88),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          decoration: BoxDecoration(
+            color: mezclarConTema(tema.primario, 0.05, base: tema.tarjeta),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: tema.borde, width: 1.5),
+          ),
+          child: TextField(
+            controller: descripcionController,
+            enabled: !guardando,
+            minLines: 3,
+            maxLines: 8,
+            onChanged: (value) {
+              setState(() {
+                descripcion = value;
+              });
+            },
+            style: TextStyle(
+              color: tema.texto,
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
+            decoration: InputDecoration(
+              border: InputBorder.none,
+              hintText: 'Tus notas de la actividad',
+              hintStyle: TextStyle(color: tema.textoSuave),
+            ),
+          ),
         ),
         buildLabel('Prioridad'),
         buildPrioridadRow(),

@@ -1,12 +1,20 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
+
 import '../config/app_themes.dart';
+import '../config/night_theme.dart';
 import '../config/storage_service.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../utils/notificaciones_tareas.dart';
+import '../widgets/mascota_animada.dart';
+import '../widgets/mision_detalle.dart';
+import '../widgets/noche_fondo.dart';
 import 'activitis_dash_day.dart';
-import 'ejercicios.dart';
+import 'mascota.dart';
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -20,19 +28,20 @@ class _DashboardScreenState extends State<DashboardScreen>
   final ActivityTheme tema = AppThemes.clasico;
 
   static const List<Color> coloresTipos = [
-    Color(0xFF4F46E5),
+    Color(0xFF7C3AED),
     Color(0xFFF59E0B),
     Color(0xFFEC4899),
     Color(0xFF14B8A6),
-    Color(0xFF7C3AED),
+    Color(0xFF6366F1),
     Color(0xFF0EA5E9),
-    Color(0xFFEF4444),
+    Color(0xFFE11D48),
     Color(0xFF16A34A),
   ];
 
   static const int veinticuatroHorasMs = 24 * 60 * 60 * 1000;
   static const Duration tiempoExtraParaCumplir = Duration(hours: 1);
   static const String filtroTodosTipos = '__todos_los_tipos__';
+  static const double anchoEscritorio = 1050;
 
   Map<String, dynamic>? usuario;
   int xpTotal = 0;
@@ -41,12 +50,17 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   List<Map<String, dynamic>> misiones = [];
   List<Map<String, dynamic>> misionesDiariasHoy = [];
-  List<Map<String, dynamic>> rutinasEjercicioHoy = [];
+  Map<String, dynamic>? resumen;
+  Map<String, dynamic>? mascotaInfo;
+
   bool cargandoMisiones = false;
   bool cargandoMisionesDiarias = false;
-  bool cargandoRutinasEjercicio = false;
+  bool recargando = false;
+  bool recargaPendiente = false;
+  bool cargaInicialHecha = false;
   int? idMisionDiariaAccionando;
-  int? idRutinaEjercicioAccionando;
+  int? idMisionAccionando;
+
   DateTime ahoraTick = DateTime.now();
   DateTime? horaServidorBase;
   DateTime? horaDispositivoBase;
@@ -55,6 +69,11 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   String filtroMisiones = 'pendientes';
   String filtroTipoMision = filtroTodosTipos;
+  String filtroTiempo = 'todas';
+  String busqueda = '';
+  final TextEditingController busquedaController = TextEditingController();
+  final ScrollController scrollController = ScrollController();
+  final GlobalKey<MascotaAnimadaState> mascotaKey = GlobalKey<MascotaAnimadaState>();
 
   bool mostrarLevelUp = false;
   bool mostrarConfirmLogout = false;
@@ -62,20 +81,10 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Timer? timer;
 
-  late AnimationController introController;
-  late AnimationController floatController;
-  late AnimationController glowController;
-  late AnimationController runnerController;
   late AnimationController levelUpController;
   late AnimationController logoutController;
   late AnimationController logoutSpinController;
 
-  late Animation<double> fadeAnimation;
-  late Animation<double> slideAnimation;
-  late Animation<double> headerScaleAnimation;
-  late Animation<double> floatAnimation;
-  late Animation<double> glowAnimation;
-  late Animation<double> runnerAnimation;
   late Animation<double> levelOpacityAnimation;
   late Animation<double> levelScaleAnimation;
   late Animation<double> logoutOpacityAnimation;
@@ -85,26 +94,6 @@ class _DashboardScreenState extends State<DashboardScreen>
   @override
   void initState() {
     super.initState();
-
-    introController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 850),
-    );
-
-    floatController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1600),
-    )..repeat(reverse: true);
-
-    glowController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 1400),
-    )..repeat(reverse: true);
-
-    runnerController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 650),
-    )..repeat(reverse: true);
 
     levelUpController = AnimationController(
       vsync: this,
@@ -121,125 +110,42 @@ class _DashboardScreenState extends State<DashboardScreen>
       duration: const Duration(milliseconds: 900),
     );
 
-    fadeAnimation = Tween<double>(
-      begin: 0,
-      end: 1,
-    ).animate(
-      CurvedAnimation(
-        parent: introController,
-        curve: Curves.easeOut,
-      ),
+    levelOpacityAnimation = CurvedAnimation(
+      parent: levelUpController,
+      curve: Curves.easeOut,
     );
 
-    slideAnimation = Tween<double>(
-      begin: 35,
-      end: 0,
-    ).animate(
-      CurvedAnimation(
-        parent: introController,
-        curve: Curves.easeOutBack,
-      ),
+    levelScaleAnimation = Tween<double>(begin: 0.7, end: 1).animate(
+      CurvedAnimation(parent: levelUpController, curve: Curves.elasticOut),
     );
 
-    headerScaleAnimation = Tween<double>(
-      begin: 0.94,
-      end: 1,
-    ).animate(
-      CurvedAnimation(
-        parent: introController,
-        curve: Curves.easeOutBack,
-      ),
+    logoutOpacityAnimation = CurvedAnimation(
+      parent: logoutController,
+      curve: Curves.easeOut,
     );
 
-    floatAnimation = Tween<double>(
-      begin: 0,
-      end: -10,
-    ).animate(
-      CurvedAnimation(
-        parent: floatController,
-        curve: Curves.easeInOut,
-      ),
+    logoutScaleAnimation = Tween<double>(begin: 0.82, end: 1).animate(
+      CurvedAnimation(parent: logoutController, curve: Curves.easeOutBack),
     );
 
-    glowAnimation = Tween<double>(
-      begin: 0,
-      end: 1,
-    ).animate(
-      CurvedAnimation(
-        parent: glowController,
-        curve: Curves.easeInOut,
-      ),
+    logoutTranslateAnimation = Tween<double>(begin: 30, end: 0).animate(
+      CurvedAnimation(parent: logoutController, curve: Curves.easeOutBack),
     );
 
-    runnerAnimation = Tween<double>(
-      begin: 0,
-      end: 1,
-    ).animate(
-      CurvedAnimation(
-        parent: runnerController,
-        curve: Curves.easeInOut,
-      ),
-    );
-
-    levelOpacityAnimation = Tween<double>(
-      begin: 0,
-      end: 1,
-    ).animate(
-      CurvedAnimation(
-        parent: levelUpController,
-        curve: Curves.easeOut,
-      ),
-    );
-
-    levelScaleAnimation = Tween<double>(
-      begin: 0.7,
-      end: 1,
-    ).animate(
-      CurvedAnimation(
-        parent: levelUpController,
-        curve: Curves.elasticOut,
-      ),
-    );
-
-    logoutOpacityAnimation = Tween<double>(
-      begin: 0,
-      end: 1,
-    ).animate(
-      CurvedAnimation(
-        parent: logoutController,
-        curve: Curves.easeOut,
-      ),
-    );
-
-    logoutScaleAnimation = Tween<double>(
-      begin: 0.82,
-      end: 1,
-    ).animate(
-      CurvedAnimation(
-        parent: logoutController,
-        curve: Curves.easeOutBack,
-      ),
-    );
-
-    logoutTranslateAnimation = Tween<double>(
-      begin: 30,
-      end: 0,
-    ).animate(
-      CurvedAnimation(
-        parent: logoutController,
-        curve: Curves.easeOutBack,
-      ),
-    );
-
-    introController.forward();
-
-    timer = Timer.periodic(const Duration(seconds: 15), (_) async {
+    timer = Timer.periodic(const Duration(seconds: 15), (_) {
       if (!mounted) return;
+
+      final antes = ahoraTick;
 
       setState(() {
         ahoraTick = obtenerAhoraActual();
         misiones = recalcularCuentasRegresivas(misiones);
       });
+
+      // Al cambiar de día se reinician vida diaria y terminadas.
+      if (!esMismaFecha(antes, ahoraTick)) {
+        recargarTodo();
+      }
     });
 
     cargarDatosIniciales();
@@ -270,15 +176,11 @@ class _DashboardScreenState extends State<DashboardScreen>
   @override
   void dispose() {
     timer?.cancel();
-
-    introController.dispose();
-    floatController.dispose();
-    glowController.dispose();
-    runnerController.dispose();
+    busquedaController.dispose();
+    scrollController.dispose();
     levelUpController.dispose();
     logoutController.dispose();
     logoutSpinController.dispose();
-
     super.dispose();
   }
 
@@ -295,10 +197,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       });
     }
 
-    await cargarNivelUsuario();
-    await cargarMisionesDiariasHoy();
-    await cargarRutinasEjercicioHoy();
-    await cargarMisionesDelDia();
+    await recargarTodo();
   }
 
   int toInt(dynamic value, int fallback) {
@@ -668,13 +567,6 @@ class _DashboardScreenState extends State<DashboardScreen>
       return Icons.home_outlined;
     }
 
-    if (texto.contains('ejercicio') ||
-        texto.contains('rutina') ||
-        texto.contains('fitness') ||
-        texto.contains('entreno')) {
-      return Icons.fitness_center_outlined;
-    }
-
     if (texto.contains('escuela') || texto.contains('estudio')) {
       return Icons.school_outlined;
     }
@@ -1021,21 +913,13 @@ class _DashboardScreenState extends State<DashboardScreen>
       return false;
     }
 
-    final fechaReferencia = obtenerFechaReferencia(
-      mision,
-      [
-        'fecha_completada',
-        'fecha_completado',
-        'completada_en',
-        'terminada_en',
-        'fecha_actualizacion',
-        'updated_at',
-        'fecha_fin',
-        'fecha_inicio',
-      ],
-    );
+    // El servidor marca las que se terminaron hoy (hora de México).
+    if (mision['terminada_hoy'] == true) return true;
 
-    return fechaDentroDeHoras(fechaReferencia, 48);
+    final fechaCompletada = convertirFecha(mision['fecha_completada']);
+
+    // Se quedan en la lista solo el día en que las terminaste.
+    return esMismaFecha(fechaCompletada, ahoraTick);
   }
 
   String obtenerTipoMision(Map<String, dynamic> mision) {
@@ -1091,47 +975,14 @@ class _DashboardScreenState extends State<DashboardScreen>
     return misiones.where(esPendienteFiltro).toList();
   }
 
-  DateTime? obtenerFechaOrdenTerminada(Map<String, dynamic> mision) {
-    return obtenerFechaReferencia(
-      mision,
-      [
-        'fechaFin',
-        'fecha_fin',
-        'fechaLimiteCumplimiento',
-        'fecha_completada',
-        'fecha_completado',
-        'completada_en',
-        'terminada_en',
-        'fecha_actualizacion',
-        'updated_at',
-        'fechaInicio',
-        'fecha_inicio',
-      ],
-    );
-  }
-
   List<Map<String, dynamic>> ordenarTerminadasPorProximidadAFin(
     List<Map<String, dynamic>> lista,
   ) {
     final copia = [...lista];
 
     copia.sort((a, b) {
-      final fechaA = obtenerFechaOrdenTerminada(a);
-      final fechaB = obtenerFechaOrdenTerminada(b);
-
-      const int distanciaSinFechaMs = 1 << 52;
-
-      final distanciaA = fechaA == null
-          ? distanciaSinFechaMs
-          : fechaA.difference(ahoraTick).inMilliseconds.abs();
-      final distanciaB = fechaB == null
-          ? distanciaSinFechaMs
-          : fechaB.difference(ahoraTick).inMilliseconds.abs();
-
-      if (distanciaA != distanciaB) {
-        return distanciaA.compareTo(distanciaB);
-      }
-
+      final fechaA = convertirFecha(a['fecha_completada']);
+      final fechaB = convertirFecha(b['fecha_completada']);
       final tiempoA = fechaA?.millisecondsSinceEpoch ?? 0;
       final tiempoB = fechaB?.millisecondsSinceEpoch ?? 0;
 
@@ -1210,71 +1061,6 @@ class _DashboardScreenState extends State<DashboardScreen>
     };
   }
 
-
-  Map<String, dynamic> mapearRutinaEjercicioHoyAMisionDashboard(
-    Map<String, dynamic> rutina,
-  ) {
-    final completada = boolDesdeValor(rutina['completada_hoy'], false);
-    final valorExp = toInt(
-      rutina['valor_exp_total'] ?? rutina['valor_exp'] ?? rutina['exp_value'],
-      0,
-    );
-    final hora = rutina['hora_inicio']?.toString() ??
-        rutina['hora']?.toString() ??
-        '07:00';
-    final duracion = toInt(rutina['duracion_minutos'], 45);
-    final ejercicios = rutina['ejercicios'];
-
-    String resumenEjercicios() {
-      if (ejercicios is List && ejercicios.isNotEmpty) {
-        return ejercicios
-            .map((item) {
-              if (item is Map) {
-                return item['nombre']?.toString() ?? 'Ejercicio';
-              }
-
-              return item.toString();
-            })
-            .take(4)
-            .join(', ');
-      }
-
-      return 'Rutina de $duracion minutos';
-    }
-
-    return {
-      ...rutina,
-      'esEjercicio': true,
-      'titulo': rutina['nombre'] ?? 'Rutina de ejercicio',
-      'categoria': 'Ejercicio',
-      'tipo': 'Ejercicio',
-      'xp': valorExp,
-      'valor_exp': valorExp,
-      'color': const Color(0xFF0EA5E9),
-      'icono': Icons.fitness_center_outlined,
-      'estatus': completada ? 'completada' : 'pendiente',
-      'completada': completada,
-      'noCumplida': false,
-      'fechaInicio': null,
-      'fechaFin': null,
-      'fechaInicioTexto': 'Hoy $hora',
-      'fechaFinTexto': '$duracion min',
-      'fechaLimiteTexto': '',
-      'fechaCorta': 'Hoy',
-      'horaInicio': hora,
-      'horaFinal': null,
-      'vencida': false,
-      'atrasada': false,
-      'enProceso': false,
-      'porAbrir': false,
-      'futura': false,
-      'estadoTiempo': completada ? 'completada' : 'activa',
-      'cuentaRegresiva': '',
-      'penalizacion': 0,
-      'descripcion': rutina['descripcion'] ?? resumenEjercicios(),
-    };
-  }
-
   int? obtenerOrdenPrioridad(dynamic valor) {
     if (valor == null) return null;
 
@@ -1288,8 +1074,8 @@ class _DashboardScreenState extends State<DashboardScreen>
     final lista = misiones.where((mision) {
       if (!estatusEsPendiente(mision['estatus'])) return false;
       if (mision['completada'] == true || mision['noCumplida'] == true) return false;
-      if (obtenerOrdenPrioridad(mision['orden_prioridad']) == null) return false;
-      return coincideFiltroTipoMision(mision);
+      // La lista de prioridades siempre se muestra completa para poder reordenarla.
+      return obtenerOrdenPrioridad(mision['orden_prioridad']) != null;
     }).toList();
 
     lista.sort((a, b) {
@@ -1304,229 +1090,111 @@ class _DashboardScreenState extends State<DashboardScreen>
           ? b['fechaFin'] as DateTime
           : convertirFecha(b['fecha_fin']);
 
-      final tiempoA = fechaA?.millisecondsSinceEpoch ?? (1 << 52);
-      final tiempoB = fechaB?.millisecondsSinceEpoch ?? (1 << 52);
+      final tiempoA = fechaA?.millisecondsSinceEpoch ?? 4503599627370496;
+      final tiempoB = fechaB?.millisecondsSinceEpoch ?? 4503599627370496;
       return tiempoA.compareTo(tiempoB);
     });
 
     return lista;
   }
+  // ============================================================
+  // CARGA DE DATOS
+  // ============================================================
 
-  List<Map<String, dynamic>> get misionesFiltradas {
-    if (filtroMisiones == 'prioridades') {
-      return misionesPorPrioridad;
+  /// Recarga todo el tablero. Se llama al abrir, después de cada acción y con el botón de recarga.
+  Future<void> recargarTodo() async {
+    if (recargando) {
+      recargaPendiente = true;
+      return;
     }
 
-    if (filtroMisiones == 'vida_diaria') {
-      final diarias = misionesDiariasHoy
-          .map(mapearMisionDiariaHoyAMisionDashboard)
-          .toList();
-
-      return ordenarMisiones(diarias);
+    if (mounted) {
+      setState(() {
+        recargando = true;
+      });
     }
 
-    if (filtroMisiones == 'ejercicio') {
-      final rutinas = rutinasEjercicioHoy
-          .map(mapearRutinaEjercicioHoyAMisionDashboard)
-          .toList();
+    try {
+      await procesarVencidasEnBackend();
 
-      return ordenarMisiones(rutinas);
+      await Future.wait([
+        cargarNivelUsuario(),
+        cargarMisionesDiariasHoy(),
+        cargarMisionesDelDia(),
+        cargarResumen(),
+        cargarMascota(),
+      ]);
+    } finally {
+      if (mounted) {
+        setState(() {
+          recargando = false;
+          cargaInicialHecha = true;
+        });
+      }
+
+      if (recargaPendiente && mounted) {
+        recargaPendiente = false;
+        await recargarTodo();
+      }
     }
-
-    final filtradas = obtenerMisionesPorEstado(filtroMisiones)
-        .where(coincideFiltroTipoMision)
-        .toList();
-
-    if (filtroMisiones == 'terminadas') {
-      return ordenarTerminadasPorProximidadAFin(filtradas);
-    }
-
-    return ordenarMisiones(filtradas);
   }
 
-  int get totalPrioridades {
-    return misionesPorPrioridad.length;
+  Future<void> guardarUsuarioEnStorage(Map<String, dynamic> datos) async {
+    try {
+      await StorageService.setItem('usuario', jsonEncode(datos));
+    } catch (_) {}
   }
 
-  int get totalVidaDiaria {
-    return misionesDiariasHoy.length;
+  Map<String, dynamic>? leerNivelInfo(Map<String, dynamic> response) {
+    final raw = response['nivel_info'] ??
+        response['nivelInfo'] ??
+        response['info_nivel'] ??
+        response['nivel_actual_info'];
+
+    return raw is Map ? Map<String, dynamic>.from(raw) : null;
   }
 
-  int get totalEjercicio {
-    return rutinasEjercicioHoy.length;
-  }
+  void aplicarUsuarioDeRespuesta(dynamic response) {
+    if (response is! Map) return;
 
-  int get totalPendientes {
-    return obtenerMisionesPorEstado('pendientes')
-        .where(coincideFiltroTipoMision)
-        .length;
-  }
+    final usuarioRaw = response['usuario'];
+    final info = leerNivelInfo(Map<String, dynamic>.from(response));
 
-  int get totalProximas {
-    return obtenerMisionesPorEstado('proximas')
-        .where(coincideFiltroTipoMision)
-        .length;
-  }
+    if (!mounted) return;
 
-  int get totalVencidas {
-    return obtenerMisionesPorEstado('vencidas')
-        .where(coincideFiltroTipoMision)
-        .length;
-  }
+    setState(() {
+      if (usuarioRaw is Map) {
+        usuario = Map<String, dynamic>.from(usuarioRaw);
+        xpTotal = toInt(usuario?['exp'], xpTotal);
+        nivelActual = toInt(usuario?['nivel'], nivelActual);
+      }
 
-  int get totalTerminadas {
-    return obtenerMisionesPorEstado('terminadas')
-        .where(coincideFiltroTipoMision)
-        .length;
-  }
-
-  String get textoVacioFiltro {
-    if (filtroMisiones == 'prioridades') {
-      return 'No tienes tareas activas para priorizar.';
-    }
-
-    if (filtroMisiones == 'vida_diaria') {
-      return 'No tienes misiones de vida diaria para hoy.';
-    }
-
-    if (filtroMisiones == 'ejercicio') {
-      return 'No tienes rutinas de ejercicio para hoy.';
-    }
-
-    if (filtroMisiones == 'proximas') {
-      return 'No tienes misiones próximas.';
-    }
-
-    if (filtroMisiones == 'vencidas') {
-      return 'No tienes misiones vencidas recientes.';
-    }
-
-    if (filtroMisiones == 'terminadas') {
-      return 'No tienes misiones terminadas recientes.';
-    }
-
-    return 'No tienes misiones pendientes.';
-  }
-
-  String get descripcionVacioFiltro {
-    if (filtroMisiones == 'prioridades') {
-      return 'Aquí verás únicamente las tareas a las que asignaste un orden: #1, #2, #3...';
-    }
-
-    if (filtroMisiones == 'vida_diaria') {
-      return 'Cuando toque una rutina diaria, aparecerá aquí para marcarla como cumplida.';
-    }
-
-    if (filtroMisiones == 'ejercicio') {
-      return 'Cuando toque una rutina de ejercicio, aparecerá aquí para cumplirla y ganar XP.';
-    }
-
-    if (filtroMisiones == 'proximas') {
-      return 'Cuando una misión tenga fecha futura, aparecerá aquí.';
-    }
-
-    if (filtroMisiones == 'vencidas') {
-      return 'Las no cumplidas se ocultan después de 24 horas.';
-    }
-
-    if (filtroMisiones == 'terminadas') {
-      return 'Solo se muestran las terminadas durante las últimas 48 horas.';
-    }
-
-    return 'Las misiones activas, atrasadas o en proceso aparecerán aquí.';
-  }
-
-  Future<void> actualizarUsuarioEnStorage(
-    Map<String, dynamic>? usuarioActualizado,
-  ) async {
-    if (usuarioActualizado == null) return;
-
-    await StorageService.setItem(
-      'usuario',
-      usuarioActualizado.toString(),
-    );
+      if (info != null) {
+        nivelInfo = info;
+      }
+    });
   }
 
   Future<void> cargarNivelUsuario() async {
     try {
       final response = await ApiService.get('/auth/nivel');
 
-      if (response is! Map<String, dynamic>) {
-        return;
-      }
+      if (response is! Map<String, dynamic>) return;
 
       sincronizarHoraServidorDesdeResponse(response);
+      aplicarUsuarioDeRespuesta(response);
 
-      final usuarioRaw = response['usuario'];
-      final nivelInfoRaw = response['nivel_info'] ??
-          response['nivelInfo'] ??
-          response['info_nivel'] ??
-          response['nivel_actual_info'];
-
-      if (!mounted) return;
-
-      setState(() {
-        if (usuarioRaw is Map<String, dynamic>) {
-          usuario = Map<String, dynamic>.from(usuarioRaw);
-          xpTotal = toInt(usuario?['exp'], xpTotal);
-          nivelActual = toInt(usuario?['nivel'], nivelActual);
-        }
-
-        if (nivelInfoRaw is Map<String, dynamic>) {
-          nivelInfo = Map<String, dynamic>.from(nivelInfoRaw);
-        }
-      });
-
-      if (usuarioRaw is Map<String, dynamic>) {
-        await StorageService.setItem(
-          'usuario',
-          Map<String, dynamic>.from(usuarioRaw).toString(),
-        );
+      if (response['usuario'] is Map) {
+        await guardarUsuarioEnStorage(Map<String, dynamic>.from(response['usuario']));
       }
     } catch (error) {
       debugPrint('Error al cargar nivel: $error');
     }
   }
 
-  Future<dynamic> guardarExpEnBackend(int nuevoExp) async {
-    final response = await ApiService.put('/auth/exp', {
-      'exp': nuevoExp,
-    });
-
-    sincronizarHoraServidorDesdeResponse(response);
-
-    if (response is Map<String, dynamic> && response['usuario'] != null) {
-      final usuarioActualizado = Map<String, dynamic>.from(response['usuario']);
-
-      if (!mounted) return response;
-
-      setState(() {
-        usuario = usuarioActualizado;
-        xpTotal = toInt(usuarioActualizado['exp'], 0);
-        nivelActual = toInt(usuarioActualizado['nivel'], 1);
-
-        final nivelInfoRaw = response['nivel_info'] ??
-            response['nivelInfo'] ??
-            response['info_nivel'] ??
-            response['nivel_actual_info'];
-
-        nivelInfo = nivelInfoRaw is Map<String, dynamic>
-            ? Map<String, dynamic>.from(nivelInfoRaw)
-            : nivelInfo;
-      });
-
-      if (response['subio_nivel'] == true) {
-        mostrarAnimacionLevelUp();
-      }
-    }
-
-    return response;
-  }
-
   Future<void> procesarVencidasEnBackend() async {
     try {
       await ApiService.post('/actividades/procesar-vencidas');
-      await cargarNivelUsuario();
     } catch (error) {
       debugPrint('Error al procesar vencidas: $error');
     }
@@ -1534,13 +1202,11 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Future<void> cargarMisionesDelDia() async {
     try {
-      if (!mounted) return;
-
-      setState(() {
-        cargandoMisiones = true;
-      });
-
-      await procesarVencidasEnBackend();
+      if (mounted) {
+        setState(() {
+          cargandoMisiones = true;
+        });
+      }
 
       final response = await ApiService.get('/actividades');
 
@@ -1548,10 +1214,8 @@ class _DashboardScreenState extends State<DashboardScreen>
 
       List<dynamic> actividadesRaw = [];
 
-      if (response is Map<String, dynamic>) {
-        actividadesRaw = response['actividades'] is List
-            ? response['actividades'] as List
-            : [];
+      if (response is Map<String, dynamic> && response['actividades'] is List) {
+        actividadesRaw = response['actividades'] as List;
       }
 
       final actividades = actividadesRaw
@@ -1561,32 +1225,28 @@ class _DashboardScreenState extends State<DashboardScreen>
 
       final misionesDashboard = obtenerMisionesParaDashboard(actividades);
 
-      await sincronizarNotificacionesMisiones(misionesDashboard);
-
       if (!mounted) return;
 
       setState(() {
         misiones = misionesDashboard;
       });
+
+      sincronizarNotificacionesMisiones(misionesDashboard);
     } catch (error) {
       if (!mounted) return;
 
-      mostrarMensaje(
-        titulo: 'Error',
-        mensaje: limpiarError(
-          error,
-          'No se pudieron cargar las misiones del dashboard.',
-        ),
+      mostrarAviso(
+        limpiarError(error, 'No se pudieron cargar las misiones.'),
+        error: true,
       );
     } finally {
-      if (!mounted) return;
-
-      setState(() {
-        cargandoMisiones = false;
-      });
+      if (mounted) {
+        setState(() {
+          cargandoMisiones = false;
+        });
+      }
     }
   }
-
 
   Map<String, dynamic> normalizarMisionDiariaHoy(Map<String, dynamic> item) {
     return {
@@ -1609,11 +1269,11 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Future<void> cargarMisionesDiariasHoy() async {
     try {
-      if (!mounted) return;
-
-      setState(() {
-        cargandoMisionesDiarias = true;
-      });
+      if (mounted) {
+        setState(() {
+          cargandoMisionesDiarias = true;
+        });
+      }
 
       final response = await ApiService.get('/actividades/diarias/hoy');
 
@@ -1621,17 +1281,13 @@ class _DashboardScreenState extends State<DashboardScreen>
 
       List<dynamic> actividadesRaw = [];
 
-      if (response is Map<String, dynamic>) {
-        actividadesRaw = response['actividades'] is List
-            ? response['actividades'] as List
-            : [];
+      if (response is Map<String, dynamic> && response['actividades'] is List) {
+        actividadesRaw = response['actividades'] as List;
       }
 
       final actividades = actividadesRaw
           .whereType<Map>()
-          .map((item) => normalizarMisionDiariaHoy(
-                Map<String, dynamic>.from(item),
-              ))
+          .map((item) => normalizarMisionDiariaHoy(Map<String, dynamic>.from(item)))
           .toList();
 
       if (!mounted) return;
@@ -1641,394 +1297,231 @@ class _DashboardScreenState extends State<DashboardScreen>
       });
     } catch (error) {
       debugPrint('Error al cargar misiones diarias de hoy: $error');
-
-      if (!mounted) return;
-
-      setState(() {
-        misionesDiariasHoy = [];
-      });
     } finally {
-      if (!mounted) return;
-
-      setState(() {
-        cargandoMisionesDiarias = false;
-      });
+      if (mounted) {
+        setState(() {
+          cargandoMisionesDiarias = false;
+        });
+      }
     }
   }
 
-  Future<void> cargarDashboardCompleto() async {
-    await cargarMisionesDiariasHoy();
-    await cargarRutinasEjercicioHoy();
-    await cargarMisionesDelDia();
-  }
+  Future<void> cargarResumen() async {
+    try {
+      final response = await ApiService.get('/actividades/resumen');
 
-  Future<void> recargarMisionesActuales() async {
-    if (filtroMisiones == 'vida_diaria') {
-      await cargarMisionesDiariasHoy();
-      return;
-    }
-
-    if (filtroMisiones == 'ejercicio') {
-      await cargarRutinasEjercicioHoy();
-      return;
-    }
-
-    await cargarMisionesDelDia();
-  }
-
-  void seleccionarFiltroMisiones(String id) {
-    setState(() {
-      filtroMisiones = id;
-    });
-
-    if (id == 'vida_diaria') {
-      cargarMisionesDiariasHoy();
-    }
-
-    if (id == 'ejercicio') {
-      cargarRutinasEjercicioHoy();
+      if (response is Map && mounted) {
+        setState(() {
+          resumen = Map<String, dynamic>.from(response);
+        });
+      }
+    } catch (error) {
+      debugPrint('Error al cargar resumen: $error');
     }
   }
 
-  Future<void> completarMisionDiariaHoy(
-    Map<String, dynamic> misionSeleccionada,
-  ) async {
-    if (boolDesdeValor(misionSeleccionada['completada_hoy'], false)) {
+  Future<void> cargarMascota() async {
+    try {
+      final response = await ApiService.get('/mascota');
+
+      if (response is Map && mounted) {
+        setState(() {
+          mascotaInfo = Map<String, dynamic>.from(response);
+        });
+      }
+    } catch (error) {
+      debugPrint('Error al cargar mascota: $error');
+    }
+  }
+
+  // ============================================================
+  // ACCIONES
+  // ============================================================
+
+  int submisionesPendientes(Map<String, dynamic> mision) {
+    final total = toInt(mision['submisiones_total'], 0);
+    final hechas = toInt(mision['submisiones_completadas'], 0);
+    return math.max(0, total - hechas);
+  }
+
+  bool puedeCompletar(Map<String, dynamic> mision) {
+    if (mision['esDiaria'] == true) {
+      return !boolDesdeValor(mision['completada_hoy'], false);
+    }
+
+    if (!estatusEsPendiente(mision['estatus'])) return false;
+
+    final estado = mision['estadoTiempo']?.toString();
+
+    return estado != 'por_abrir' && estado != 'futura' && estado != 'vencida';
+  }
+
+  String textoXpGanada(dynamic response, int fallback) {
+    if (response is! Map) return '+$fallback XP';
+
+    final xp = toInt(response['exp_ganada'], fallback);
+    final bono = toInt(response['bono_mascota_porcentaje'], 0);
+
+    return bono > 0 ? '+$xp XP (incluye +$bono% de tu mascota)' : '+$xp XP';
+  }
+
+  Future<void> completarMision(Map<String, dynamic> mision) async {
+    if (mision['esDiaria'] == true) {
+      await completarMisionDiariaHoy(mision);
       return;
     }
 
-    final idMision = misionSeleccionada['id'];
+    if (!puedeCompletar(mision)) return;
 
-    if (idMision == null) {
+    // Si tiene submisiones pendientes, primero hay que terminarlas.
+    if (submisionesPendientes(mision) > 0) {
+      await abrirDetalle(mision);
       return;
     }
+
+    final id = toInt(mision['id'], 0);
 
     try {
       setState(() {
-        idMisionDiariaAccionando = toInt(idMision, 0);
+        idMisionAccionando = id;
       });
 
-      final response = await ApiService.put(
-        '/actividades/diarias/$idMision/completar-hoy',
+      final response = await ApiService.put('/actividades/$id/completar');
+
+      await NotificacionesTareas.cancelarNotificacionesTarea(mision['id']);
+
+      aplicarUsuarioDeRespuesta(response);
+
+      if (!mounted) return;
+
+      mascotaKey.currentState?.reaccionar(ExpresionMascota.feliz);
+      mostrarAviso(
+        'Misión completada: ${textoXpGanada(response, toInt(mision['valor_exp'], 0))}',
       );
 
-      sincronizarHoraServidorDesdeResponse(response);
+      if (response is Map && response['subio_nivel'] == true) {
+        mostrarAnimacionLevelUp();
+      }
+    } catch (error) {
+      if (!mounted) return;
 
-      if (response is Map<String, dynamic>) {
-        final usuarioRaw = response['usuario'];
-
-        if (usuarioRaw is Map<String, dynamic>) {
-          final usuarioActualizado = Map<String, dynamic>.from(usuarioRaw);
-
-          if (mounted) {
-            setState(() {
-              usuario = usuarioActualizado;
-              xpTotal = toInt(usuarioActualizado['exp'], xpTotal);
-              nivelActual = toInt(usuarioActualizado['nivel'], nivelActual);
-            });
-          }
-        }
+      mostrarAviso(
+        limpiarError(error, 'No se pudo completar la misión.'),
+        error: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          idMisionAccionando = null;
+        });
       }
 
-      await cargarNivelUsuario();
-      await cargarMisionesDiariasHoy();
-
-      if (!mounted) return;
-
-      final valorExp = toInt(
-        response is Map<String, dynamic>
-            ? response['exp_ganada'] ?? misionSeleccionada['valor_exp']
-            : misionSeleccionada['valor_exp'],
-        0,
-      );
-
-      mostrarMensaje(
-        titulo: 'Misión diaria cumplida',
-        mensaje: 'Ganaste $valorExp puntos de experiencia. Mañana podrás cumplirla de nuevo si toca ese día.',
-      );
-    } catch (error) {
-      if (!mounted) return;
-
-      mostrarMensaje(
-        titulo: 'Error',
-        mensaje: limpiarError(
-          error,
-          'No se pudo completar la misión diaria.',
-        ),
-      );
-    } finally {
-      if (!mounted) return;
-
-      setState(() {
-        idMisionDiariaAccionando = null;
-      });
+      await recargarTodo();
     }
   }
 
-
-
-  Map<String, dynamic> normalizarRutinaEjercicioHoy(Map<String, dynamic> item) {
-    return {
-      'id': item['id'],
-      'nombre': item['nombre'] ?? item['name'] ?? 'Rutina de ejercicio',
-      'descripcion': item['descripcion'] ?? item['description'],
-      'dias': item['dias'] ?? [],
-      'hora_inicio': item['hora_inicio'] ?? item['hora'] ?? '07:00',
-      'duracion_minutos': toInt(item['duracion_minutos'], 45),
-      'valor_exp_total': toInt(
-        item['valor_exp_total'] ?? item['valor_exp'] ?? item['exp_value'],
-        0,
-      ),
-      'activa': boolDesdeValor(item['activa'] ?? item['is_active'], true),
-      'completada_hoy': boolDesdeValor(
-        item['completada_hoy'] ?? item['completed_today'],
-        false,
-      ),
-      'completed_at': item['completed_at'],
-      'exp_ganada': item['exp_ganada'],
-      'ejercicios': item['ejercicios'] is List ? item['ejercicios'] : [],
-    };
-  }
-
-  Future<void> cargarRutinasEjercicioHoy() async {
-    try {
-      if (!mounted) return;
-
-      setState(() {
-        cargandoRutinasEjercicio = true;
-      });
-
-      final response = await ApiService.get('/actividades/ejercicios/rutinas/hoy');
-
-      sincronizarHoraServidorDesdeResponse(response);
-
-      List<dynamic> rutinasRaw = [];
-
-      if (response is Map<String, dynamic>) {
-        rutinasRaw = response['rutinas'] is List
-            ? response['rutinas'] as List
-            : [];
-      }
-
-      final rutinas = rutinasRaw
-          .whereType<Map>()
-          .map((item) => normalizarRutinaEjercicioHoy(
-                Map<String, dynamic>.from(item),
-              ))
-          .toList();
-
-      if (!mounted) return;
-
-      setState(() {
-        rutinasEjercicioHoy = rutinas;
-      });
-    } catch (error) {
-      debugPrint('Error al cargar rutinas de ejercicio de hoy: $error');
-
-      if (!mounted) return;
-
-      setState(() {
-        rutinasEjercicioHoy = [];
-      });
-    } finally {
-      if (!mounted) return;
-
-      setState(() {
-        cargandoRutinasEjercicio = false;
-      });
-    }
-  }
-
-  Future<void> completarRutinaEjercicioHoy(
-    Map<String, dynamic> rutinaSeleccionada,
-  ) async {
-    if (boolDesdeValor(rutinaSeleccionada['completada_hoy'], false)) {
-      return;
-    }
-
-    final idRutina = rutinaSeleccionada['id'];
-
-    if (idRutina == null) {
-      return;
-    }
-
-    try {
-      setState(() {
-        idRutinaEjercicioAccionando = toInt(idRutina, 0);
-      });
-
-      final response = await ApiService.put(
-        '/actividades/ejercicios/rutinas/$idRutina/completar-hoy',
-        {
-          'duracion_real_minutos': toInt(
-            rutinaSeleccionada['duracion_minutos'],
-            45,
-          ),
-        },
-      );
-
-      sincronizarHoraServidorDesdeResponse(response);
-
-      if (response is Map<String, dynamic>) {
-        final usuarioRaw = response['usuario'];
-
-        if (usuarioRaw is Map<String, dynamic>) {
-          final usuarioActualizado = Map<String, dynamic>.from(usuarioRaw);
-
-          if (mounted) {
-            setState(() {
-              usuario = usuarioActualizado;
-              xpTotal = toInt(usuarioActualizado['exp'], xpTotal);
-              nivelActual = toInt(usuarioActualizado['nivel'], nivelActual);
-            });
-          }
-        }
-      }
-
-      await cargarNivelUsuario();
-      await cargarRutinasEjercicioHoy();
-
-      if (!mounted) return;
-
-      final valorExp = toInt(
-        response is Map<String, dynamic>
-            ? response['exp_ganada'] ?? rutinaSeleccionada['valor_exp_total']
-            : rutinaSeleccionada['valor_exp_total'],
-        0,
-      );
-
-      mostrarMensaje(
-        titulo: 'Rutina cumplida',
-        mensaje: 'Ganaste $valorExp puntos de experiencia por entrenar.',
-      );
-    } catch (error) {
-      if (!mounted) return;
-
-      mostrarMensaje(
-        titulo: 'Error',
-        mensaje: limpiarError(
-          error,
-          'No se pudo completar la rutina de ejercicio.',
-        ),
-      );
-    } finally {
-      if (!mounted) return;
-
-      setState(() {
-        idRutinaEjercicioAccionando = null;
-      });
-    }
-  }
-
-  Future<void> completarMision(Map<String, dynamic> misionSeleccionada) async {
-    if (misionSeleccionada['esEjercicio'] == true) {
-      await completarRutinaEjercicioHoy(misionSeleccionada);
-      return;
-    }
-
-    if (misionSeleccionada['esDiaria'] == true) {
-      await completarMisionDiariaHoy(misionSeleccionada);
-      return;
-    }
-
-    if (!estatusEsPendiente(misionSeleccionada['estatus'])) {
-      return;
-    }
-
-    try {
-      final valorExp = toInt(misionSeleccionada['valor_exp'], 0);
-      final nuevoXp = xpTotal + valorExp;
-
-      await ApiService.put('/actividades/${misionSeleccionada['id']}/completar');
-      await NotificacionesTareas.cancelarNotificacionesTarea(
-        misionSeleccionada['id'],
-      );
-      await guardarExpEnBackend(nuevoXp);
-
-      if (!mounted) return;
-
-      mostrarMensaje(
-        titulo: 'Misión completada',
-        mensaje: 'Ganaste $valorExp puntos de experiencia.',
-      );
-
-      await cargarMisionesDelDia();
-    } catch (error) {
-      if (!mounted) return;
-
-      mostrarMensaje(
-        titulo: 'Error',
-        mensaje: limpiarError(
-          error,
-          'No se pudo completar la misión.',
-        ),
-      );
-    }
-  }
-
-  Future<void> cambiarFechaTerminado(Map<String, dynamic> mision) async {
-    if (mision['esDiaria'] == true || mision['esEjercicio'] == true) return;
+  Future<void> completarMisionDiariaHoy(Map<String, dynamic> mision) async {
+    if (boolDesdeValor(mision['completada_hoy'], false)) return;
 
     final id = mision['id'];
     if (id == null) return;
 
-    final cierreActual = convertirFecha(mision['fecha_fin']) ?? DateTime.now();
-    final fechaInicio = convertirFecha(mision['fecha_inicio']);
+    try {
+      setState(() {
+        idMisionDiariaAccionando = toInt(id, 0);
+      });
 
+      final response = await ApiService.put('/actividades/diarias/$id/completar-hoy');
+
+      sincronizarHoraServidorDesdeResponse(response);
+      aplicarUsuarioDeRespuesta(response);
+
+      if (!mounted) return;
+
+      mascotaKey.currentState?.reaccionar(ExpresionMascota.feliz);
+      mostrarAviso(
+        'Vida diaria cumplida: ${textoXpGanada(response, toInt(mision['valor_exp'], 0))}',
+      );
+
+      if (response is Map && response['subio_nivel'] == true) {
+        mostrarAnimacionLevelUp();
+      }
+    } catch (error) {
+      if (!mounted) return;
+
+      mostrarAviso(
+        limpiarError(error, 'No se pudo completar la misión diaria.'),
+        error: true,
+      );
+    } finally {
+      if (mounted) {
+        setState(() {
+          idMisionDiariaAccionando = null;
+        });
+      }
+
+      await recargarTodo();
+    }
+  }
+
+  Future<void> abrirDetalle(Map<String, dynamic> mision) async {
+    if (mision['esDiaria'] == true) return;
+
+    final datos = Map<String, dynamic>.from(mision)
+      ..['puedeCompletar'] = puedeCompletar(mision);
+
+    final resultado = await abrirDetalleMision(context, datos);
+
+    if (!mounted) return;
+
+    if (resultado == 'completar') {
+      await completarMision({
+        ...mision,
+        'submisiones_total': 0,
+        'submisiones_completadas': 0,
+      });
+      return;
+    }
+
+    await recargarTodo();
+  }
+
+  Future<DateTime?> elegirFechaHora(DateTime inicial) async {
     final fecha = await showDatePicker(
       context: context,
-      initialDate: cierreActual,
+      initialDate: inicial,
       firstDate: DateTime(2020),
       lastDate: DateTime(2100),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: tema.primario,
-              onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: tema.texto,
-            ),
-          ),
-          child: child!,
-        );
-      },
     );
 
-    if (fecha == null || !mounted) return;
+    if (fecha == null || !mounted) return null;
 
     final hora = await showTimePicker(
       context: context,
-      initialTime: TimeOfDay.fromDateTime(cierreActual),
-      builder: (context, child) {
-        return Theme(
-          data: Theme.of(context).copyWith(
-            colorScheme: ColorScheme.light(
-              primary: tema.primario,
-              onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: tema.texto,
-            ),
-          ),
-          child: child!,
-        );
-      },
+      initialTime: TimeOfDay.fromDateTime(inicial),
     );
 
-    if (hora == null || !mounted) return;
+    if (hora == null) return null;
 
-    final nuevaFecha = DateTime(
-      fecha.year,
-      fecha.month,
-      fecha.day,
-      hora.hour,
-      hora.minute,
-    );
+    return DateTime(fecha.year, fecha.month, fecha.day, hora.hour, hora.minute);
+  }
+
+  Future<void> cambiarFechaTerminado(Map<String, dynamic> mision) async {
+    if (mision['esDiaria'] == true) return;
+
+    final id = mision['id'];
+    if (id == null) return;
+
+    final cierreActual = convertirFecha(mision['fecha_fin']) ?? obtenerAhoraActual();
+    final fechaInicio = convertirFecha(mision['fecha_inicio']);
+    final nuevaFecha = await elegirFechaHora(cierreActual);
+
+    if (nuevaFecha == null || !mounted) return;
 
     if (fechaInicio != null && nuevaFecha.isBefore(fechaInicio)) {
-      mostrarMensaje(
-        titulo: 'Fecha inválida',
-        mensaje: 'La fecha de terminado no puede quedar antes de la fecha de inicio.',
+      mostrarAviso(
+        'La fecha de terminado no puede quedar antes de la fecha de inicio.',
+        error: true,
       );
       return;
     }
@@ -2041,38 +1534,77 @@ class _DashboardScreenState extends State<DashboardScreen>
 
       if (!mounted) return;
 
-      mostrarMensaje(
-        titulo: 'Fecha actualizada',
-        mensaje: 'Fecha de terminado: ${formatearFechaHora(nuevaFecha)}.',
-      );
-      await cargarMisionesDelDia();
+      mostrarAviso('Nueva fecha de terminado: ${formatearFechaHora(nuevaFecha)}');
     } catch (error) {
       if (!mounted) return;
-      mostrarMensaje(
-        titulo: 'Error',
-        mensaje: limpiarError(error, 'No se pudo cambiar la fecha de terminado.'),
+
+      mostrarAviso(
+        limpiarError(error, 'No se pudo cambiar la fecha de terminado.'),
+        error: true,
       );
+    } finally {
+      await recargarTodo();
+    }
+  }
+
+  Future<void> guardarOrdenPrioridad(Map<String, dynamic> mision, int? valor) async {
+    final id = mision['id'];
+    if (id == null) return;
+
+    try {
+      await ApiService.put(
+        '/actividades/$id/orden-prioridad',
+        {'orden_prioridad': valor},
+      );
+
+      if (!mounted) return;
+
+      mostrarAviso(
+        valor == null
+            ? 'Se quitó de tus prioridades.'
+            : 'Agregada a prioridades en el lugar #$valor.',
+      );
+    } catch (error) {
+      if (!mounted) return;
+
+      mostrarAviso(
+        limpiarError(error, 'No se pudo actualizar la prioridad.'),
+        error: true,
+      );
+    } finally {
+      await recargarTodo();
     }
   }
 
   Future<void> abrirModalOrdenPrioridad(Map<String, dynamic> mision) async {
-    if (mision['esDiaria'] == true || mision['esEjercicio'] == true) return;
-
-    final id = mision['id'];
-    if (id == null) return;
+    if (mision['esDiaria'] == true) return;
 
     final prioridadActual = obtenerOrdenPrioridad(mision['orden_prioridad']);
+    final siguienteLugar = misionesPorPrioridad.length + 1;
     final controller = TextEditingController(
-      text: prioridadActual?.toString() ?? '',
+      text: (prioridadActual ?? siguienteLugar).toString(),
     );
 
-    final resultado = await showDialog<Map<String, dynamic>>(
+    final numero = await showDialog<int>(
       context: context,
       builder: (dialogContext) {
         String? errorTexto;
 
         return StatefulBuilder(
           builder: (context, setLocalState) {
+            void guardar() {
+              final valor = int.tryParse(controller.text.trim());
+
+              if (valor == null || valor < 1) {
+                setLocalState(() {
+                  errorTexto = 'Escribe un número desde 1.';
+                });
+                return;
+              }
+
+              Navigator.pop(dialogContext, valor);
+            }
+
             return AlertDialog(
               backgroundColor: Colors.white,
               shape: RoundedRectangleBorder(
@@ -2080,12 +1612,9 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
               title: Text(
                 prioridadActual == null
-                    ? 'Asignar prioridad'
+                    ? 'Agregar a prioridades'
                     : 'Cambiar prioridad #$prioridadActual',
-                style: TextStyle(
-                  color: tema.texto,
-                  fontWeight: FontWeight.w900,
-                ),
+                style: const TextStyle(fontWeight: FontWeight.w900),
               ),
               content: SizedBox(
                 width: 320,
@@ -2094,12 +1623,11 @@ class _DashboardScreenState extends State<DashboardScreen>
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${mision['titulo'] ?? mision['nombre'] ?? 'Tarea'}',
+                      '${mision['titulo'] ?? mision['nombre'] ?? 'Misión'}',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: tema.textoSuave,
-                        fontSize: 13,
+                      style: const TextStyle(
+                        color: Noche.tarjetaTextoSuave,
                         fontWeight: FontWeight.w800,
                       ),
                     ),
@@ -2108,46 +1636,22 @@ class _DashboardScreenState extends State<DashboardScreen>
                       controller: controller,
                       autofocus: true,
                       keyboardType: TextInputType.number,
-                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => guardar(),
                       decoration: InputDecoration(
-                        labelText: 'Número de orden',
-                        hintText: 'Ej. 1',
-                        prefixIcon: Icon(
-                          Icons.format_list_numbered_rounded,
-                          color: tema.primario,
-                        ),
+                        labelText: 'Lugar en la lista',
+                        prefixIcon: const Icon(Icons.format_list_numbered_rounded),
                         errorText: errorTexto,
-                        filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
                         border: OutlineInputBorder(
                           borderRadius: BorderRadius.circular(15),
-                          borderSide: const BorderSide(
-                            color: Color(0xFFE2E8F0),
-                          ),
                         ),
                       ),
-                      onSubmitted: (_) {
-                        final numero = int.tryParse(controller.text.trim());
-                        if (numero == null || numero < 1) {
-                          setLocalState(() {
-                            errorTexto = 'Escribe un número desde 1.';
-                          });
-                          return;
-                        }
-
-                        Navigator.pop(dialogContext, {
-                          'accion': 'guardar',
-                          'valor': numero,
-                        });
-                      },
                     ),
                     const SizedBox(height: 8),
-                    Text(
-                      '1 será la tarea que harás primero. Si eliges un lugar ocupado, las demás se recorren automáticamente.',
+                    const Text(
+                      '1 es lo que harás primero. Después puedes reacomodarlas arrastrando en la pestaña Prioridades.',
                       style: TextStyle(
-                        color: tema.textoSuave,
+                        color: Noche.tarjetaTextoSuave,
                         fontSize: 12,
-                        fontWeight: FontWeight.w600,
                         height: 1.35,
                       ),
                     ),
@@ -2155,48 +1659,13 @@ class _DashboardScreenState extends State<DashboardScreen>
                 ),
               ),
               actions: [
-                if (prioridadActual != null)
-                  TextButton.icon(
-                    onPressed: () {
-                      Navigator.pop(dialogContext, {
-                        'accion': 'quitar',
-                      });
-                    },
-                    icon: const Icon(Icons.remove_circle_outline),
-                    label: const Text('Quitar'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: const Color(0xFFDC2626),
-                    ),
-                  ),
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext),
-                  child: Text(
-                    'Cancelar',
-                    style: TextStyle(
-                      color: tema.textoSuave,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
+                  child: const Text('Cancelar'),
                 ),
                 FilledButton(
-                  onPressed: () {
-                    final numero = int.tryParse(controller.text.trim());
-                    if (numero == null || numero < 1) {
-                      setLocalState(() {
-                        errorTexto = 'Escribe un número desde 1.';
-                      });
-                      return;
-                    }
-
-                    Navigator.pop(dialogContext, {
-                      'accion': 'guardar',
-                      'valor': numero,
-                    });
-                  },
-                  style: FilledButton.styleFrom(
-                    backgroundColor: tema.primario,
-                    foregroundColor: Colors.white,
-                  ),
+                  style: FilledButton.styleFrom(backgroundColor: Noche.moradoFuerte),
+                  onPressed: guardar,
                   child: const Text(
                     'Guardar',
                     style: TextStyle(fontWeight: FontWeight.w900),
@@ -2211,30 +1680,43 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     controller.dispose();
 
-    if (resultado == null || !mounted) return;
+    if (numero == null || !mounted) return;
 
-    final accion = resultado['accion']?.toString();
-    final valor = accion == 'quitar' ? null : resultado['valor'];
+    await guardarOrdenPrioridad(mision, numero);
+  }
+
+  /// Arrastrar y soltar en la pestaña Prioridades.
+  Future<void> reordenarPrioridades(int indiceViejo, int indiceNuevo) async {
+    final lista = [...misionesPorPrioridad];
+
+    if (indiceViejo < 0 || indiceViejo >= lista.length) return;
+
+    int destino = indiceNuevo;
+    if (destino > indiceViejo) destino -= 1;
+
+    final movida = lista.removeAt(indiceViejo);
+    lista.insert(math.min(math.max(destino, 0), lista.length), movida);
+
+    // Se ve el cambio al instante; luego se guarda en el servidor.
+    setState(() {
+      for (int i = 0; i < lista.length; i++) {
+        lista[i]['orden_prioridad'] = i + 1;
+      }
+    });
 
     try {
-      await ApiService.put(
-        '/actividades/$id/orden-prioridad',
-        {'orden_prioridad': valor},
-      );
-
-      if (!mounted) return;
-
-      await cargarMisionesDelDia();
+      await ApiService.put('/actividades/prioridades/reordenar', {
+        'ids': lista.map((m) => toInt(m['id'], 0)).toList(),
+      });
     } catch (error) {
-      if (!mounted) return;
-
-      mostrarMensaje(
-        titulo: 'Error',
-        mensaje: limpiarError(
-          error,
-          'No se pudo actualizar la prioridad de ejecución.',
-        ),
-      );
+      if (mounted) {
+        mostrarAviso(
+          limpiarError(error, 'No se pudo guardar el nuevo orden.'),
+          error: true,
+        );
+      }
+    } finally {
+      await recargarTodo();
     }
   }
 
@@ -2245,7 +1727,7 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     levelUpController.forward(from: 0);
 
-    Future.delayed(const Duration(milliseconds: 1700), () async {
+    Future.delayed(const Duration(milliseconds: 1900), () async {
       if (!mounted) return;
 
       await levelUpController.reverse();
@@ -2265,34 +1747,34 @@ class _DashboardScreenState extends State<DashboardScreen>
       mensaje = mensaje.replaceFirst('Exception: ', '');
     }
 
-    if (mensaje.trim().isEmpty) {
-      return fallback;
-    }
-
-    return mensaje;
+    return mensaje.trim().isEmpty ? fallback : mensaje;
   }
 
-  void mostrarMensaje({
-    required String titulo,
-    required String mensaje,
-  }) {
-    showDialog(
-      context: context,
-      builder: (context) {
-        return AlertDialog(
-          title: Text(titulo),
-          content: Text(mensaje),
-          actions: [
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context);
-              },
-              child: const Text('Aceptar'),
-            ),
-          ],
-        );
-      },
-    );
+  void mostrarAviso(String mensaje, {bool error = false}) {
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: error ? const Color(0xFFB91C1C) : const Color(0xFF312E81),
+          duration: const Duration(seconds: 3),
+          content: Row(
+            children: [
+              Icon(
+                error ? Icons.error_outline : Icons.auto_awesome,
+                color: error ? Colors.white : const Color(0xFFFDE68A),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  mensaje,
+                  style: const TextStyle(fontWeight: FontWeight.w800),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
   }
 
   void iniciarAnimacionConfirmLogout() {
@@ -2316,48 +1798,26 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   Future<void> cerrarSesion() async {
+    setState(() {
+      cerrandoSesion = true;
+    });
+
+    logoutSpinController.repeat();
+
     try {
-      setState(() {
-        cerrandoSesion = true;
-      });
-
-      logoutSpinController.repeat();
-
-      await Future.delayed(const Duration(milliseconds: 950));
-
+      await Future.delayed(const Duration(milliseconds: 800));
       await AuthService.logout();
+    } catch (_) {}
 
-      logoutSpinController.stop();
+    logoutSpinController.stop();
 
-      if (!mounted) return;
+    if (!mounted) return;
 
-      setState(() {
-        misiones = [];
-        nivelInfo = null;
-        xpTotal = 0;
-        nivelActual = 1;
-      });
-
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        '/login',
-        (route) => false,
-      );
-    } catch (error) {
-      logoutSpinController.stop();
-
-      if (!mounted) return;
-
-      Navigator.pushNamedAndRemoveUntil(
-        context,
-        '/login',
-        (route) => false,
-      );
-    }
+    Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
   }
 
-  void navegarAScreen(String screenName) {
-    final args = {
+  Map<String, dynamic> get argumentosPantallas {
+    return {
       'usuario': usuario,
       'xpTotal': xpTotal,
       'nivelActual': nivelActual,
@@ -2366,983 +1826,926 @@ class _DashboardScreenState extends State<DashboardScreen>
       'temaId': tema.id,
       'tema': tema,
     };
+  }
 
-    if (screenName == 'Misiones') {
-      Navigator.pushNamed(
-        context,
-        '/misiones',
-        arguments: args,
-      );
-      return;
-    }
+  /// Navega a otra sección y al regresar recarga todo.
+  Future<void> navegar(String destino) async {
+    final args = argumentosPantallas;
 
-    if (screenName == 'MisionesDiarias') {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          settings: RouteSettings(
-            arguments: args,
+    switch (destino) {
+      case 'inicio':
+        if (scrollController.hasClients) {
+          scrollController.animateTo(
+            0,
+            duration: const Duration(milliseconds: 400),
+            curve: Curves.easeOut,
+          );
+        }
+        return;
+      case 'misiones':
+        await Navigator.pushNamed(context, '/misiones', arguments: args);
+        break;
+      case 'vida_diaria':
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            settings: RouteSettings(arguments: args),
+            builder: (context) => const ActivitisDashDayScreen(),
           ),
-          builder: (context) {
-            return const ActivitisDashDayScreen();
-          },
-        ),
-      );
-      return;
-    }
-
-    if (screenName == 'Ejercicios') {
-      Navigator.push(
-        context,
-        MaterialPageRoute(
-          settings: RouteSettings(
-            arguments: args,
+        );
+        break;
+      case 'mascota':
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            settings: RouteSettings(arguments: args),
+            builder: (context) => const MascotaScreen(),
           ),
-          builder: (context) {
-            return const EjerciciosScreen();
-          },
-        ),
-      );
-      return;
+        );
+        break;
+      case 'estadisticas':
+        await Navigator.pushNamed(context, '/estadisticas', arguments: args);
+        break;
+      case 'ajustes':
+        await Navigator.pushNamed(context, '/ajustes', arguments: args);
+        break;
     }
 
-    if (screenName == 'Estadisticas' || screenName == 'Estadísticas') {
-      Navigator.pushNamed(
-        context,
-        '/estadisticas',
-        arguments: args,
-      );
-      return;
+    if (!mounted) return;
+
+    await recargarTodo();
+  }
+
+  // ============================================================
+  // FILTROS
+  // ============================================================
+
+  bool coincideBusqueda(Map<String, dynamic> mision) {
+    final texto = busqueda.trim().toLowerCase();
+    if (texto.isEmpty) return true;
+
+    final campos = [
+      mision['titulo'],
+      mision['nombre'],
+      mision['descripcion'],
+      mision['categoria'],
+      mision['tipo'],
+    ];
+
+    return campos.any((c) => (c ?? '').toString().toLowerCase().contains(texto));
+  }
+
+  bool coincideFiltroTiempo(Map<String, dynamic> mision) {
+    if (filtroTiempo == 'todas' || mision['esDiaria'] == true) return true;
+
+    final inicio = convertirFecha(mision['fecha_inicio']);
+    final fin = convertirFecha(mision['fecha_fin']);
+    final hoy = DateTime(ahoraTick.year, ahoraTick.month, ahoraTick.day);
+
+    if (filtroTiempo == 'hoy') {
+      return esMismaFecha(inicio, hoy) || esMismaFecha(fin, hoy);
     }
 
-    if (screenName == 'Ajustes') {
-      Navigator.pushNamed(
-        context,
-        '/ajustes',
-        arguments: args,
-      );
-      return;
+    // Esta semana: de lunes a domingo
+    final lunes = hoy.subtract(Duration(days: hoy.weekday - 1));
+    final siguienteLunes = lunes.add(const Duration(days: 7));
+
+    bool dentro(DateTime? f) {
+      return f != null && !f.isBefore(lunes) && f.isBefore(siguienteLunes);
     }
 
-    mostrarMensaje(
-      titulo: screenName,
-      mensaje: 'Esta pantalla todavía falta convertirla de React Native a Flutter.',
-    );
+    return dentro(inicio) || dentro(fin);
   }
 
-  int? get expInicioNivel {
-    return intDesdeMapa(nivelInfo, [
-      'exp_inicio',
-      'exp_min',
-      'exp_minima',
-      'xp_inicio',
-      'xp_min',
-      'xp_minima',
-      'experiencia_inicio',
-      'experiencia_minima',
-    ]);
+  List<Map<String, dynamic>> get misionesDiariasDashboard {
+    final lista = misionesDiariasHoy
+        .map(mapearMisionDiariaHoyAMisionDashboard)
+        .toList();
+
+    lista.sort((a, b) {
+      final ca = a['completada'] == true ? 1 : 0;
+      final cb = b['completada'] == true ? 1 : 0;
+      if (ca != cb) return ca.compareTo(cb);
+      return (a['horaInicio'] ?? '').toString().compareTo((b['horaInicio'] ?? '').toString());
+    });
+
+    return lista;
   }
 
-  int? get expSiguienteNivel {
-    return intDesdeMapa(nivelInfo, [
-      'exp_siguiente',
-      'exp_requerida_siguiente',
-      'exp_necesaria_siguiente',
-      'exp_para_siguiente_nivel',
-      'exp_max',
-      'exp_fin',
-      'xp_siguiente',
-      'xp_requerido_siguiente',
-      'xp_necesario_siguiente',
-      'experiencia_siguiente',
-      'experiencia_requerida_siguiente',
-    ]);
-  }
-
-  int? get siguienteNivel {
-    return intDesdeMapa(nivelInfo, [
-      'siguiente_nivel',
-      'nivel_siguiente',
-      'proximo_nivel',
-      'próximo_nivel',
-    ]);
-  }
-
-  bool get esNivelMaximo {
-    return boolDesdeMapa(nivelInfo, [
-      'es_maximo',
-      'es_máximo',
-      'nivel_maximo',
-      'nivel_máximo',
-      'maximo',
-      'máximo',
-    ]);
-  }
-
-  double get progresoNivel {
-    final porcentaje = doubleDesdeMapa(nivelInfo, [
-      'porcentaje',
-      'porcentaje_nivel',
-      'progreso',
-      'progreso_nivel',
-    ]);
-
-    if (porcentaje != null) {
-      if (porcentaje <= 1 && porcentaje >= 0) return porcentaje;
-      if (porcentaje < 0) return 0;
-      if (porcentaje > 100) return 1;
-
-      return porcentaje / 100;
+  List<Map<String, dynamic>> get misionesFiltradas {
+    if (filtroMisiones == 'prioridades') {
+      return misionesPorPrioridad;
     }
 
-    final inicio = expInicioNivel ?? 0;
-    final siguiente = expSiguienteNivel;
+    if (filtroMisiones == 'vida_diaria') {
+      return misionesDiariasDashboard.where(coincideBusqueda).toList();
+    }
 
-    if (siguiente == null || siguiente <= inicio) return 0;
+    var lista = obtenerMisionesPorEstado(filtroMisiones)
+        .where(coincideFiltroTipoMision)
+        .where(coincideBusqueda)
+        .where(coincideFiltroTiempo)
+        .toList();
 
-    final avance = xpTotal - inicio;
-    final total = siguiente - inicio;
+    lista = filtroMisiones == 'terminadas'
+        ? ordenarTerminadasPorProximidadAFin(lista)
+        : ordenarMisiones(lista);
 
-    final valor = avance / total;
+    return lista;
+  }
 
-    if (valor < 0) return 0;
+  int contarEstado(String filtro) {
+    return obtenerMisionesPorEstado(filtro).length;
+  }
+
+  int get diariasCompletadasHoy {
+    return misionesDiariasHoy
+        .where((m) => boolDesdeValor(m['completada_hoy'], false))
+        .length;
+  }
+
+  String get tituloFiltro {
+    switch (filtroMisiones) {
+      case 'prioridades':
+        return 'Prioridades';
+      case 'vida_diaria':
+        return 'Vida diaria de hoy';
+      case 'proximas':
+        return 'Misiones próximas';
+      case 'vencidas':
+        return 'Misiones vencidas';
+      case 'terminadas':
+        return 'Terminadas hoy';
+      default:
+        return 'Misiones pendientes';
+    }
+  }
+
+  String get textoVacioFiltro {
+    switch (filtroMisiones) {
+      case 'prioridades':
+        return 'Aún no tienes prioridades. Abre el menú ⋯ de una misión pendiente y elige "Agregar a prioridades".';
+      case 'vida_diaria':
+        return 'No tienes vida diaria para hoy. Agrégala desde la sección Vida diaria.';
+      case 'proximas':
+        return 'No tienes misiones próximas.';
+      case 'vencidas':
+        return 'No tienes misiones vencidas recientes. ¡Bien!';
+      case 'terminadas':
+        return 'Hoy todavía no terminas misiones. Las que completes hoy aparecerán aquí hasta mañana.';
+      default:
+        return 'No tienes misiones pendientes.';
+    }
+  }
+
+  // ============================================================
+  // DATOS DE NIVEL
+  // ============================================================
+
+  double limitar01(double valor) {
+    if (valor.isNaN || valor < 0) return 0;
     if (valor > 1) return 1;
-
     return valor;
   }
 
-  int get expParaSubir {
-    final directo = intDesdeMapa(nivelInfo, [
-      'exp_para_subir',
-      'xp_para_subir',
-      'faltante',
-      'exp_faltante',
-      'xp_faltante',
-      'experiencia_faltante',
-    ]);
+  double get progresoNivel {
+    final porcentaje = doubleDesdeMapa(nivelInfo, ['porcentaje', 'progreso']);
 
-    if (directo != null && directo > 0) return directo;
+    // El servidor manda el porcentaje de 0 a 100.
+    if (porcentaje != null) return limitar01(porcentaje / 100);
 
-    final siguiente = expSiguienteNivel;
+    final inicio = intDesdeMapa(nivelInfo, ['exp_nivel_actual']) ?? 0;
+    final siguiente = intDesdeMapa(nivelInfo, ['exp_siguiente_nivel']);
 
-    if (siguiente != null && siguiente > xpTotal) {
-      return siguiente - xpTotal;
-    }
+    if (siguiente == null || siguiente <= inicio) return 0;
 
-    return 0;
+    return limitar01((xpTotal - inicio) / (siguiente - inicio));
   }
 
   String get textoNivelProgreso {
-    if (nivelInfo == null) {
-      return 'Consultando tabla de niveles...';
-    }
+    if (nivelInfo == null) return 'Consultando tu nivel...';
 
-    if (expParaSubir > 0) {
-      final nivelDestino = siguienteNivel ?? (nivelActual + 1);
+    final faltan = intDesdeMapa(nivelInfo, ['exp_para_subir']) ?? 0;
+    final siguiente = intDesdeMapa(nivelInfo, ['siguiente_nivel']) ?? (nivelActual + 1);
 
-      return 'Faltan $expParaSubir XP para nivel $nivelDestino';
-    }
+    if (faltan > 0) return 'Faltan $faltan XP para nivel $siguiente';
 
-    final siguiente = expSiguienteNivel;
+    if (nivelInfo?['siguiente_nivel'] == null) return '¡Nivel máximo alcanzado!';
 
-    if (siguiente != null && xpTotal >= siguiente && !esNivelMaximo) {
-      final nivelDestino = siguienteNivel ?? (nivelActual + 1);
-
-      return 'Ya tienes XP para nivel $nivelDestino';
-    }
-
-    if (esNivelMaximo) {
-      return 'Último nivel registrado en la tabla';
-    }
-
-    return 'Nivel calculado desde la tabla de niveles';
+    return 'Listo para nivel $siguiente';
   }
+
+  String get rangoActual {
+    final rango = nivelInfo?['rango']?.toString();
+    if (rango != null && rango.isNotEmpty) return rango;
+    return Noche.rangoPorNivel(nivelActual);
+  }
+
+  Map<String, dynamic> get datosMascota {
+    final raw = mascotaInfo?['mascota'];
+    return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+  }
+
+  String get textoHoraServidor {
+    final hora = formatearHora(obtenerAhoraActual()) ?? '--:--';
+    return usandoHoraServidor ? 'Servidor $hora' : 'Dispositivo $hora';
+  }
+
+  // ============================================================
+  // INTERFAZ
+  // ============================================================
 
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
 
     return Scaffold(
-      backgroundColor: tema.fondo,
-      body: SafeArea(
-        child: Stack(
-          children: [
-            buildBackground(size),
-            AnimatedBuilder(
-              animation: introController,
-              builder: (context, child) {
-                return Opacity(
-                  opacity: fadeAnimation.value,
-                  child: Transform.translate(
-                    offset: Offset(0, slideAnimation.value),
-                    child: child,
-                  ),
+      backgroundColor: Noche.fondo,
+      body: Stack(
+        children: [
+          const Positioned.fill(child: NocheFondo()),
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final escritorio = constraints.maxWidth >= anchoEscritorio;
+
+                if (escritorio) {
+                  return Row(
+                    children: [
+                      buildSidebar(),
+                      Expanded(
+                        child: buildContenido(
+                          escritorio: true,
+                          ancho: constraints.maxWidth - 262,
+                        ),
+                      ),
+                    ],
+                  );
+                }
+
+                return Column(
+                  children: [
+                    Expanded(
+                      child: buildContenido(
+                        escritorio: false,
+                        ancho: constraints.maxWidth,
+                      ),
+                    ),
+                    buildBottomNav(),
+                  ],
                 );
               },
-              child: buildMainContent(size),
             ),
-            if (mostrarLevelUp) buildLevelUpOverlay(size),
-            if (mostrarConfirmLogout) buildLogoutOverlay(size),
+          ),
+          if (mostrarLevelUp) buildLevelUpOverlay(size),
+          if (mostrarConfirmLogout) buildLogoutOverlay(size),
+        ],
+      ),
+    );
+  }
+
+  // ---------- Navegación ----------
+
+  static const List<Map<String, dynamic>> seccionesNav = [
+    {'id': 'inicio', 'label': 'Inicio', 'icon': Icons.home_rounded},
+    {'id': 'misiones', 'label': 'Misiones', 'icon': Icons.flag_outlined},
+    {'id': 'vida_diaria', 'label': 'Vida diaria', 'icon': Icons.event_available_outlined},
+    {'id': 'mascota', 'label': 'Mascota', 'icon': Icons.pets},
+    {'id': 'estadisticas', 'label': 'Estadísticas', 'icon': Icons.bar_chart_rounded},
+    {'id': 'ajustes', 'label': 'Ajustes', 'icon': Icons.settings_outlined},
+  ];
+
+  Widget buildSidebar() {
+    final nombre = (usuario?['nombre_usuario'] ?? 'Jugador').toString();
+    final mascota = datosMascota;
+
+    return Container(
+      width: 250,
+      margin: const EdgeInsets.fromLTRB(12, 12, 0, 12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            const Color(0xFF2A2172).withOpacity(0.92),
+            const Color(0xFF15103D).withOpacity(0.92),
           ],
         ),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: Noche.borde.withOpacity(0.45)),
       ),
-    );
-  }
-
-  Widget buildBackground(Size size) {
-    return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned(
-            top: -95,
-            right: -90,
-            child: Container(
-              width: 280,
-              height: 280,
-              decoration: BoxDecoration(
-                color: tema.primario.withOpacity(0.33),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          Positioned(
-            bottom: -45,
-            right: 15,
-            child: Container(
-              width: 190,
-              height: 190,
-              decoration: BoxDecoration(
-                color: tema.secundario.withOpacity(0.2),
-                shape: BoxShape.circle,
-              ),
-            ),
-          ),
-          animatedBubble(
-            top: size.height * 0.08,
-            left: size.width * 0.08,
-            color: tema.primario.withOpacity(0.2),
-            icon: Icons.star,
-          ),
-          animatedBubble(
-            top: size.height * 0.15,
-            right: size.width * 0.10,
-            color: tema.barraXp.withOpacity(0.2),
-            icon: Icons.flash_on,
-          ),
-          animatedBubble(
-            bottom: size.height * 0.10,
-            left: size.width * 0.12,
-            color: tema.secundario.withOpacity(0.2),
-            icon: Icons.diamond,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget animatedBubble({
-    double? top,
-    double? bottom,
-    double? left,
-    double? right,
-    required Color color,
-    required IconData icon,
-  }) {
-    return AnimatedBuilder(
-      animation: floatAnimation,
-      builder: (context, child) {
-        return Positioned(
-          top: top == null ? null : top + floatAnimation.value,
-          bottom: bottom == null ? null : bottom - floatAnimation.value,
-          left: left,
-          right: right,
-          child: Container(
-            width: 58,
-            height: 58,
-            decoration: BoxDecoration(
-              color: color,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: Colors.white.withOpacity(0.2),
-              ),
-            ),
-            child: Icon(
-              icon,
-              color: Colors.white,
-              size: 24,
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  Widget buildMainContent(Size size) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          buildHeaderCard(),
-          const SizedBox(height: 8),
-          buildTabsRow(),
-          const SizedBox(height: 8),
-          buildMissionFilters(),
-          if (filtroMisiones != 'vida_diaria' && filtroMisiones != 'ejercicio') ...[
-            const SizedBox(height: 8),
-            buildTipoFilterSelect(),
-          ],
-          Expanded(
-            child: buildMissionsArea(),
-          ),
-        ],
-      ),
-    );
-  }
-
-  String get textoHoraServidor {
-    final fecha = obtenerAhoraActual();
-    final hora = formatearHora(fecha) ?? '--:--';
-    final origen = usandoHoraServidor ? 'Servidor' : 'Dispositivo';
-    final zona = zonaHorariaServidor == null || zonaHorariaServidor!.isEmpty
-        ? ''
-        : ' • $zonaHorariaServidor';
-
-    return '$origen $hora$zona';
-  }
-
-  Widget buildHeaderCard() {
-    final nombreUsuario = usuario?['nombre_usuario'] ?? 'Jugador';
-
-    return AnimatedBuilder(
-      animation: Listenable.merge([
-        glowAnimation,
-        runnerAnimation,
-        headerScaleAnimation,
-      ]),
-      builder: (context, child) {
-        final borderColor = Color.lerp(
-          tema.borde,
-          tema.primario,
-          glowAnimation.value,
-        )!;
-
-        final runnerY = -4 * runnerAnimation.value;
-        final runnerRotation = -0.052 + (runnerAnimation.value * 0.104);
-
-        return Transform.scale(
-          scale: headerScaleAnimation.value,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            decoration: BoxDecoration(
-              color: tema.tarjeta,
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: borderColor,
-                width: 1.6,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: tema.primario.withOpacity(0.18),
-                  blurRadius: 14,
-                  offset: const Offset(0, 7),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 18),
+            child: Row(
+              children: [
+                logoHuella(44),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    nombre,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
                 ),
               ],
             ),
+          ),
+          ...seccionesNav.map((s) {
+            final activo = s['id'] == 'inicio';
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+              child: Material(
+                color: Colors.transparent,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: () => navegar(s['id'] as String),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                    decoration: BoxDecoration(
+                      gradient: activo
+                          ? const LinearGradient(
+                              colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                            )
+                          : null,
+                      borderRadius: BorderRadius.circular(16),
+                      boxShadow: activo
+                          ? [
+                              BoxShadow(
+                                color: Noche.morado.withOpacity(0.45),
+                                blurRadius: 14,
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          s['icon'] as IconData,
+                          color: activo ? Colors.white : Noche.textoSuave,
+                          size: 24,
+                        ),
+                        const SizedBox(width: 14),
+                        Text(
+                          s['label'] as String,
+                          style: TextStyle(
+                            color: activo ? Colors.white : Noche.textoSuave,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }),
+          const Spacer(),
+          GestureDetector(
+            onTap: () => navegar('mascota'),
             child: Column(
               children: [
-                Row(
+                Stack(
+                  alignment: Alignment.bottomCenter,
+                  clipBehavior: Clip.none,
                   children: [
                     Container(
-                      width: 44,
-                      height: 44,
+                      width: 190,
+                      height: 34,
                       decoration: BoxDecoration(
-                        color: tema.primario,
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: tema.borde,
-                          width: 3,
-                        ),
-                      ),
-                      child: Transform.translate(
-                        offset: Offset(0, runnerY),
-                        child: Transform.rotate(
-                          angle: runnerRotation,
-                          child: const Icon(
-                            Icons.directions_run,
-                            color: Colors.white,
-                            size: 26,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            nombreUsuario.toString(),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              color: tema.texto,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.flash_on,
-                                size: 13,
-                                color: tema.barraXp,
-                              ),
-                              const SizedBox(width: 3),
-                              Expanded(
-                                child: Text(
-                                  'Nivel $nivelActual • $xpTotal XP total',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: tema.textoSuave,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w800,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 1),
-                          Text(
-                            textoNivelProgreso,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFF94A3B8),
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const SizedBox(height: 1),
-                          Row(
-                            children: [
-                              Icon(
-                                Icons.access_time,
-                                size: 11,
-                                color: usandoHoraServidor
-                                    ? tema.exito
-                                    : const Color(0xFF94A3B8),
-                              ),
-                              const SizedBox(width: 3),
-                              Expanded(
-                                child: Text(
-                                  textoHoraServidor,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    color: usandoHoraServidor
-                                        ? tema.exito
-                                        : const Color(0xFF94A3B8),
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ),
-                            ],
+                        color: const Color(0xFF3B3470),
+                        borderRadius: BorderRadius.circular(999),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withOpacity(0.35),
+                            blurRadius: 12,
+                            offset: const Offset(0, 6),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    GestureDetector(
-                      onTap: iniciarAnimacionConfirmLogout,
-                      child: Container(
-                        width: 38,
-                        height: 38,
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFEF4444),
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color: const Color(0xFFEF4444).withOpacity(0.22),
-                              blurRadius: 8,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: const Icon(
-                          Icons.logout,
-                          color: Colors.white,
-                          size: 20,
-                        ),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 10),
+                      child: MascotaAnimada(
+                        key: mascotaKey,
+                        alto: 165,
+                        mostrarSombra: false,
+                        dormida: mascota['estado'] == 'dormida',
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 8),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(999),
-                  child: LinearProgressIndicator(
-                    value: progresoNivel,
-                    minHeight: 6,
-                    backgroundColor: const Color(0xFFE2E8F0),
-                    valueColor: AlwaysStoppedAnimation<Color>(tema.barraXp),
+                Text(
+                  mascota['nombre']?.toString() ?? 'Tu mascota',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Nv ${mascota['nivel'] ?? 0} · +${mascota['bono_porcentaje'] ?? 0}% XP',
+                  style: const TextStyle(
+                    color: Noche.lila,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w800,
                   ),
                 ),
               ],
             ),
           ),
-        );
-      },
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: TextButton.icon(
+              onPressed: iniciarAnimacionConfirmLogout,
+              style: TextButton.styleFrom(
+                foregroundColor: const Color(0xFFFDA4AF),
+              ),
+              icon: const Icon(Icons.logout, size: 18),
+              label: const Text(
+                'Cerrar sesión',
+                style: TextStyle(fontWeight: FontWeight.w800),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
-  Widget buildTabsRow() {
+  Widget buildBottomNav() {
+    const visibles = ['inicio', 'misiones', 'vida_diaria', 'mascota', 'estadisticas'];
+    final items = seccionesNav.where((s) => visibles.contains(s['id'])).toList();
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+      decoration: Noche.panelDecoracion(radio: 26),
+      child: Row(
+        children: items.map((s) {
+          final activo = s['id'] == 'inicio';
+
+          return Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => navegar(s['id'] as String),
+              child: Container(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                margin: const EdgeInsets.symmetric(horizontal: 2),
+                decoration: BoxDecoration(
+                  gradient: activo
+                      ? const LinearGradient(
+                          colors: [Color(0xFF8B5CF6), Color(0xFF6D28D9)],
+                        )
+                      : null,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      s['icon'] as IconData,
+                      color: activo ? Colors.white : Noche.textoSuave,
+                      size: 24,
+                    ),
+                    const SizedBox(height: 3),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        s['label'] as String,
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: activo ? Colors.white : Noche.textoSuave,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget logoHuella(double tamano) {
+    return Container(
+      width: tamano,
+      height: tamano,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: const LinearGradient(
+          colors: [Color(0xFFA78BFA), Color(0xFF6D28D9)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        border: Border.all(color: Colors.white.withOpacity(0.7), width: 2),
+        boxShadow: [
+          BoxShadow(color: Noche.morado.withOpacity(0.55), blurRadius: 12),
+        ],
+      ),
+      child: Icon(Icons.pets, color: Colors.white, size: tamano * 0.52),
+    );
+  }
+
+  // ---------- Contenido principal ----------
+
+  Widget buildContenido({required bool escritorio, required double ancho}) {
+    final padding = escritorio ? 20.0 : 14.0;
+    final anchoUtil = ancho - padding * 2;
+
+    return RefreshIndicator(
+      color: Noche.morado,
+      onRefresh: recargarTodo,
+      child: ListView(
+        controller: scrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: EdgeInsets.fromLTRB(padding, 12, padding, 28),
+        children: [
+          buildBarraSuperior(escritorio),
+          const SizedBox(height: 12),
+          buildHero(escritorio),
+          const SizedBox(height: 14),
+          buildTarjetasFiltro(escritorio, anchoUtil),
+          const SizedBox(height: 16),
+          if (escritorio)
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: buildPanelMisiones(compacto: false)),
+                const SizedBox(width: 16),
+                SizedBox(
+                  width: 310,
+                  child: Column(
+                    children: [
+                      buildTarjetaProgreso(),
+                      const SizedBox(height: 14),
+                      buildTarjetaRacha(),
+                      const SizedBox(height: 14),
+                      buildTarjetaExperiencia(),
+                      const SizedBox(height: 14),
+                      buildTarjetaMetas(),
+                    ],
+                  ),
+                ),
+              ],
+            )
+          else ...[
+            if (anchoUtil >= 360)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(flex: 3, child: buildTarjetaProgreso(compacta: true)),
+                    const SizedBox(width: 12),
+                    Expanded(flex: 2, child: buildTarjetaRacha(compacta: true)),
+                  ],
+                ),
+              )
+            else ...[
+              buildTarjetaProgreso(compacta: true),
+              const SizedBox(height: 12),
+              buildTarjetaRacha(compacta: true),
+            ],
+            const SizedBox(height: 16),
+            buildPanelMisiones(compacto: anchoUtil < 560),
+            const SizedBox(height: 16),
+            if (anchoUtil >= 360)
+              IntrinsicHeight(
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Expanded(child: buildTarjetaExperiencia()),
+                    const SizedBox(width: 12),
+                    Expanded(child: buildTarjetaMetas()),
+                  ],
+                ),
+              )
+            else ...[
+              buildTarjetaExperiencia(),
+              const SizedBox(height: 12),
+              buildTarjetaMetas(),
+            ],
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget botonCircular({
+    required IconData icono,
+    required VoidCallback? onTap,
+    String? tooltip,
+    bool punto = false,
+    Widget? hijo,
+  }) {
+    final boton = GestureDetector(
+        onTap: onTap,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: const Color(0xFF2A2270).withOpacity(0.9),
+                border: Border.all(color: Noche.borde.withOpacity(0.6)),
+              ),
+              child: Center(
+                child: hijo ?? Icon(icono, color: Colors.white, size: 22),
+              ),
+            ),
+            if (punto)
+              Positioned(
+                right: 2,
+                top: 2,
+                child: Container(
+                  width: 11,
+                  height: 11,
+                  decoration: BoxDecoration(
+                    color: Noche.rojo,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Noche.fondo, width: 2),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+    if (tooltip == null) return boton;
+
+    return Tooltip(message: tooltip, child: boton);
+  }
+
+  Widget buildBarraSuperior(bool escritorio) {
+    final nombre = (usuario?['nombre_usuario'] ?? 'Jugador').toString();
+    final vencidas = contarEstado('vencidas');
+
     return Row(
       children: [
-        Expanded(
-          child: ScreenButton(
-            title: 'Misiones',
-            icon: Icons.flag_outlined,
-            color: tema.primario,
-            onPress: () => navegarAScreen('Misiones'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: ScreenButton(
-            title: 'Diarias',
-            icon: Icons.home_outlined,
-            color: tema.exito,
-            onPress: () => navegarAScreen('MisionesDiarias'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: ScreenButton(
-            title: 'Ejercicio',
-            icon: Icons.fitness_center_outlined,
-            color: const Color(0xFF0EA5E9),
-            onPress: () => navegarAScreen('Ejercicios'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: ScreenButton(
-            title: 'Estadísticas',
-            icon: Icons.bar_chart_outlined,
-            color: tema.barraXp,
-            onPress: () => navegarAScreen('Estadísticas'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: ScreenButton(
-            title: 'Ajustes',
-            icon: Icons.settings_outlined,
-            color: tema.secundario,
-            onPress: () => navegarAScreen('Ajustes'),
-          ),
-        ),
-        const SizedBox(width: 8),
-        GestureDetector(
-          onTap: cargandoMisiones
-              ? null
-              : () {
-                  recargarMisionesActuales();
-                },
-          child: Container(
-            width: 72,
-            constraints: const BoxConstraints(minHeight: 58),
-            padding: const EdgeInsets.symmetric(
-              vertical: 8,
-              horizontal: 8,
+        if (!escritorio) ...[
+          logoHuella(40),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              nombre,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.w900,
+              ),
             ),
-            decoration: BoxDecoration(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(17),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.07),
-                  blurRadius: 10,
-                  offset: const Offset(0, 5),
+          ),
+        ] else
+          Expanded(
+            child: Row(
+              children: [
+                Icon(
+                  Icons.access_time,
+                  size: 14,
+                  color: usandoHoraServidor ? Noche.verde : Noche.textoTenue,
+                ),
+                const SizedBox(width: 5),
+                Flexible(
+                  child: Text(
+                    '$textoHoraServidor${zonaHorariaServidor == null ? '' : ' • $zonaHorariaServidor'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: usandoHoraServidor ? Noche.verde : Noche.textoTenue,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
               ],
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+          ),
+        botonCircular(
+          icono: Icons.refresh,
+          tooltip: 'Recargar',
+          onTap: recargando ? null : recargarTodo,
+          hijo: recargando
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white),
+                )
+              : null,
+        ),
+        const SizedBox(width: 8),
+        botonCircular(
+          icono: Icons.notifications_none_rounded,
+          tooltip: vencidas > 0 ? '$vencidas vencidas' : 'Sin avisos',
+          punto: vencidas > 0,
+          onTap: () => seleccionarFiltro('vencidas'),
+        ),
+        const SizedBox(width: 8),
+        PopupMenuButton<String>(
+          tooltip: 'Cuenta',
+          color: Colors.white,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          onSelected: (valor) {
+            if (valor == 'salir') {
+              iniciarAnimacionConfirmLogout();
+            } else {
+              navegar(valor);
+            }
+          },
+          itemBuilder: (context) => const [
+            PopupMenuItem(
+              value: 'ajustes',
+              child: ListTile(
+                dense: true,
+                leading: Icon(Icons.settings_outlined),
+                title: Text('Ajustes'),
+              ),
+            ),
+            PopupMenuItem(
+              value: 'estadisticas',
+              child: ListTile(
+                dense: true,
+                leading: Icon(Icons.bar_chart_rounded),
+                title: Text('Estadísticas'),
+              ),
+            ),
+            PopupMenuItem(
+              value: 'salir',
+              child: ListTile(
+                dense: true,
+                leading: Icon(Icons.logout, color: Color(0xFFE11D48)),
+                title: Text('Cerrar sesión'),
+              ),
+            ),
+          ],
+          child: botonCircular(icono: Icons.person_outline_rounded, onTap: null),
+        ),
+      ],
+    );
+  }
+
+  Widget buildHero(bool escritorio) {
+    final nombre = (usuario?['nombre_usuario'] ?? 'Jugador').toString();
+    final mascota = datosMascota;
+    final bono = toInt(mascota['bono_porcentaje'], 0);
+
+    final datos = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          nombre,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: escritorio ? 30 : 24,
+            fontWeight: FontWeight.w900,
+            letterSpacing: -0.5,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Wrap(
+          spacing: 8,
+          runSpacing: 6,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: tema.primario,
-                    shape: BoxShape.circle,
-                  ),
-                  child: cargandoMisiones
-                      ? const Padding(
-                          padding: EdgeInsets.all(7),
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : const Icon(
-                          Icons.refresh,
-                          color: Colors.white,
-                          size: 18,
-                        ),
-                ),
-                const SizedBox(height: 5),
-                const Text(
-                  'Recargar',
-                  textAlign: TextAlign.center,
+                const Icon(Icons.star_rounded, color: Color(0xFFFACC15), size: 26),
+                const SizedBox(width: 4),
+                Text(
+                  'Nivel $nivelActual',
                   style: TextStyle(
-                    color: Color(0xFF1E293B),
-                    fontSize: 10,
+                    color: Colors.white,
+                    fontSize: escritorio ? 22 : 19,
                     fontWeight: FontWeight.w900,
                   ),
                 ),
               ],
             ),
-          ),
+            pildora(
+              icono: Icons.emoji_events,
+              texto: 'Rango $rangoActual',
+              color: const Color(0xFFFACC15),
+            ),
+            if (bono > 0)
+              pildora(
+                icono: Icons.pets,
+                texto: '+$bono% XP',
+                color: Noche.verde,
+              ),
+          ],
         ),
       ],
     );
-  }
 
-  Widget buildPanelHeader() {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.end,
-      children: [
-        GestureDetector(
-          onTap: recargarMisionesActuales,
-          child: Container(
-            width: 40,
-            height: 40,
-            decoration: const BoxDecoration(
+    final tarjetaXp = Container(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      decoration: BoxDecoration(
+        color: const Color(0xFF1B1550).withOpacity(0.75),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: Noche.borde.withOpacity(0.5)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            '$xpTotal XP total',
+            textAlign: TextAlign.right,
+            style: const TextStyle(
               color: Colors.white,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.refresh,
-              color: tema.primario,
-              size: 22,
+              fontSize: 16,
+              fontWeight: FontWeight.w900,
             ),
           ),
-        ),
-      ],
-    );
-  }
-
-
-  Widget buildDailyMissionsSection() {
-    final total = misionesDiariasHoy.length;
-    final completadas = misionesDiariasHoy
-        .where((mision) => boolDesdeValor(mision['completada_hoy'], false))
-        .length;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.16),
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: Colors.white.withOpacity(0.24),
-          width: 1.2,
-        ),
+          const SizedBox(height: 8),
+          BarraGradiente(valor: progresoNivel, alto: 14),
+          const SizedBox(height: 7),
+          Text(
+            textoNivelProgreso,
+            style: const TextStyle(
+              color: Noche.textoSuave,
+              fontSize: 13,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+        ],
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                width: 34,
-                height: 34,
-                decoration: BoxDecoration(
-                  color: tema.exito,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: tema.exito.withOpacity(0.24),
-                      blurRadius: 10,
-                      offset: const Offset(0, 5),
-                    ),
-                  ],
-                ),
-                child: const Icon(
-                  Icons.repeat_on_outlined,
-                  color: Colors.white,
-                  size: 19,
-                ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Misiones diarias de hoy',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      total == 0
-                          ? 'Las rutinas de hoy aparecerán aquí.'
-                          : '$completadas de $total cumplidas hoy',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFFC7D2FE),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              GestureDetector(
-                onTap: () => navegarAScreen('MisionesDiarias'),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.add,
-                        color: tema.primario,
-                        size: 16,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Agregar',
-                        style: TextStyle(
-                          color: tema.primario,
-                          fontSize: 11,
-                          fontWeight: FontWeight.w900,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          if (cargandoMisionesDiarias && misionesDiariasHoy.isEmpty)
+    );
+
+    if (escritorio) {
+      return Container(
+        padding: const EdgeInsets.all(18),
+        decoration: Noche.panelDecoracion(radio: 26),
+        child: Row(
+          children: [
             Container(
-              height: 86,
-              alignment: Alignment.center,
-              child: const CircularProgressIndicator(
-                color: Colors.white,
-              ),
-            )
-          else if (misionesDiariasHoy.isEmpty)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
+              width: 104,
+              height: 104,
+              padding: const EdgeInsets.all(5),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.12),
-                borderRadius: BorderRadius.circular(18),
-                border: Border.all(
-                  color: Colors.white.withOpacity(0.18),
+                shape: BoxShape.circle,
+                gradient: const SweepGradient(
+                  colors: [Color(0xFFD946EF), Color(0xFF8B5CF6), Color(0xFF22D3EE), Color(0xFFD946EF)],
                 ),
-              ),
-              child: Row(
-                children: const [
-                  Icon(
-                    Icons.nights_stay_outlined,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'No hay misiones diarias programadas para hoy.',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w800,
-                      ),
-                    ),
-                  ),
+                boxShadow: [
+                  BoxShadow(color: Noche.morado.withOpacity(0.6), blurRadius: 22),
                 ],
               ),
-            )
-          else
-            SizedBox(
-              height: 118,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                itemCount: misionesDiariasHoy.length,
-                separatorBuilder: (context, index) {
-                  return const SizedBox(width: 10);
-                },
-                itemBuilder: (context, index) {
-                  return buildDailyMissionMiniCard(misionesDiariasHoy[index]);
-                },
-              ),
+              child: logoHuella(94),
             ),
-        ],
-      ),
-    );
-  }
-
-  Widget buildDailyMissionMiniCard(Map<String, dynamic> mision) {
-    final id = toInt(mision['id'], 0);
-    final completada = boolDesdeValor(mision['completada_hoy'], false);
-    final accionando = idMisionDiariaAccionando == id;
-    final xp = toInt(mision['valor_exp'], 0);
-    final hora = mision['hora']?.toString() ?? '08:00';
-    final prioridad = mision['prioridad']?.toString() ?? 'media';
-
-    final Color color = completada ? tema.exito : colorPrioridadDiaria(prioridad);
+            const SizedBox(width: 18),
+            Expanded(flex: 4, child: datos),
+            const SizedBox(width: 18),
+            Expanded(flex: 5, child: tarjetaXp),
+          ],
+        ),
+      );
+    }
 
     return Container(
-      width: 245,
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(19),
-        border: Border.all(
-          color: completada
-              ? const Color(0xFFBBF7D0)
-              : const Color(0xFFE2E8F0),
-          width: 1.2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.07),
-            blurRadius: 10,
-            offset: const Offset(0, 5),
-          ),
-        ],
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      padding: const EdgeInsets.fromLTRB(6, 8, 12, 12),
+      decoration: Noche.panelDecoracion(radio: 26),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Row(
-            children: [
-              Container(
-                width: 38,
-                height: 38,
-                decoration: BoxDecoration(
-                  color: color,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: accionando
-                    ? const Padding(
-                        padding: EdgeInsets.all(10),
-                        child: CircularProgressIndicator(
-                          color: Colors.white,
-                          strokeWidth: 2,
-                        ),
-                      )
-                    : Icon(
-                        completada
-                            ? Icons.done_all
-                            : Icons.auto_awesome_motion_outlined,
-                        color: Colors.white,
-                        size: 21,
-                      ),
-              ),
-              const SizedBox(width: 9),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      mision['nombre']?.toString() ?? 'Misión diaria',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Color(0xFF1E293B),
-                        fontSize: 14,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      completada ? 'Cumplida hoy' : 'Pendiente hoy',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: completada
-                            ? const Color(0xFF16A34A)
-                            : const Color(0xFF64748B),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
+          MascotaAnimada(
+            key: mascotaKey,
+            alto: 118,
+            dormida: mascota['estado'] == 'dormida',
+            onTap: () {},
           ),
-          const SizedBox(height: 9),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              buildDailyMissionBadge(
-                icon: Icons.schedule_outlined,
-                text: hora,
-                color: tema.barraXp,
-              ),
-              buildDailyMissionBadge(
-                icon: Icons.flash_on,
-                text: '$xp XP',
-                color: tema.primario,
-              ),
-            ],
-          ),
-          const Spacer(),
-          GestureDetector(
-            onTap: completada || accionando
-                ? null
-                : () {
-                    completarMisionDiariaHoy(mision);
-                  },
-            child: Container(
-              height: 32,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: completada ? const Color(0xFF16A34A) : tema.primario,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    completada ? Icons.check_circle_outline : Icons.check,
-                    color: Colors.white,
-                    size: 16,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    completada ? 'Lista' : 'Cumplir',
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                ],
-              ),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                datos,
+                const SizedBox(height: 10),
+                tarjetaXp,
+              ],
             ),
           ),
         ],
@@ -3350,35 +2753,29 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  Widget buildDailyMissionBadge({
-    required IconData icon,
-    required String text,
+  Widget pildora({
+    required IconData icono,
+    required String texto,
     required Color color,
   }) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 8,
-        vertical: 5,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.10),
+        color: const Color(0xFF1B1550).withOpacity(0.8),
         borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: color.withOpacity(0.55)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            icon,
-            size: 13,
-            color: color,
-          ),
-          const SizedBox(width: 4),
+          Icon(icono, size: 15, color: color),
+          const SizedBox(width: 5),
           Text(
-            text,
-            style: TextStyle(
-              color: color,
-              fontSize: 10,
-              fontWeight: FontWeight.w900,
+            texto,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ],
@@ -3386,184 +2783,357 @@ class _DashboardScreenState extends State<DashboardScreen>
     );
   }
 
-  Color colorPrioridadDiaria(String valor) {
-    if (valor == 'baja') return tema.exito;
-    if (valor == 'media') return tema.aviso;
-    if (valor == 'alta') return tema.peligro;
+  // ---------- Tarjetas de filtro ----------
 
-    return tema.primario;
+  void seleccionarFiltro(String id) {
+    setState(() {
+      filtroMisiones = id;
+    });
   }
 
-  Widget buildMissionFilters() {
-    final filtros = [
+  Widget buildTarjetasFiltro(bool escritorio, double anchoUtil) {
+    final tarjetas = [
       {
         'id': 'prioridades',
         'label': 'Prioridades',
-        'count': totalPrioridades,
-        'icon': Icons.priority_high_rounded,
+        'icon': Icons.flag_rounded,
+        'color': const Color(0xFF8B5CF6),
+        'badge': '${misionesPorPrioridad.length}',
       },
       {
         'id': 'vida_diaria',
         'label': 'Vida diaria',
-        'count': totalVidaDiaria,
-        'icon': Icons.repeat_on_outlined,
-      },
-      {
-        'id': 'ejercicio',
-        'label': 'Ejercicio',
-        'count': totalEjercicio,
-        'icon': Icons.fitness_center_outlined,
+        'icon': Icons.event_available_rounded,
+        'color': const Color(0xFF0EA5E9),
+        'badge': '$diariasCompletadasHoy/${misionesDiariasHoy.length}',
       },
       {
         'id': 'pendientes',
         'label': 'Pendientes',
-        'count': totalPendientes,
-        'icon': Icons.pending_actions_outlined,
+        'icon': Icons.assignment_outlined,
+        'color': const Color(0xFFF59E0B),
+        'badge': '${contarEstado('pendientes')}',
       },
       {
         'id': 'proximas',
         'label': 'Próximas',
-        'count': totalProximas,
-        'icon': Icons.schedule_outlined,
+        'icon': Icons.schedule_rounded,
+        'color': const Color(0xFF6366F1),
+        'badge': '${contarEstado('proximas')}',
       },
       {
         'id': 'vencidas',
         'label': 'Vencidas',
-        'count': totalVencidas,
-        'icon': Icons.warning_amber_outlined,
+        'icon': Icons.warning_amber_rounded,
+        'color': const Color(0xFFE11D48),
+        'badge': '${contarEstado('vencidas')}',
       },
       {
         'id': 'terminadas',
         'label': 'Terminadas',
-        'count': totalTerminadas,
-        'icon': Icons.check_circle_outline,
+        'icon': Icons.check_circle_rounded,
+        'color': const Color(0xFF10B981),
+        'badge': '${contarEstado('terminadas')}',
       },
     ];
 
-    return SizedBox(
-      height: 38,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        itemCount: filtros.length,
-        separatorBuilder: (context, index) {
-          return const SizedBox(width: 8);
-        },
-        itemBuilder: (context, index) {
-          final filtro = filtros[index];
-          final id = filtro['id'].toString();
-          final activo = filtroMisiones == id;
-          final icono = filtro['icon'] as IconData;
-          final count = filtro['count'] as int;
+    final columnas = escritorio ? 6 : (anchoUtil >= 520 ? 6 : 3);
+    const espacio = 10.0;
+    final anchoTarjeta = ((anchoUtil - espacio * (columnas - 1)) / columnas).floorToDouble();
 
-          return GestureDetector(
-            onTap: () {
-              seleccionarFiltroMisiones(id);
-            },
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: activo ? Colors.white : Colors.white.withOpacity(0.14),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: activo ? Colors.white : Colors.white.withOpacity(0.22),
-                  width: 1.2,
+    return Wrap(
+      spacing: espacio,
+      runSpacing: espacio,
+      children: tarjetas.map((t) {
+        return SizedBox(
+          width: anchoTarjeta,
+          child: TarjetaFiltro(
+            label: t['label'] as String,
+            icono: t['icon'] as IconData,
+            color: t['color'] as Color,
+            badge: t['badge'] as String,
+            activa: filtroMisiones == t['id'],
+            onTap: () => seleccionarFiltro(t['id'] as String),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  // ---------- Panel de misiones ----------
+
+  Widget buildPanelMisiones({required bool compacto}) {
+    final lista = misionesFiltradas;
+    final esPrioridades = filtroMisiones == 'prioridades';
+    final esDiaria = filtroMisiones == 'vida_diaria';
+
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 16, 14, 14),
+      decoration: Noche.panelDecoracion(radio: 26),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                esDiaria ? Icons.event_available_rounded : Icons.flag_rounded,
+                color: Noche.rosa,
+                size: 28,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  tituloFiltro,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 22,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
               ),
-              child: Row(
-                children: [
-                  Icon(
-                    icono,
-                    size: 17,
-                    color: activo ? tema.primario : Colors.white,
-                  ),
-                  const SizedBox(width: 5),
-                  Text(
-                    filtro['label'].toString(),
-                    style: TextStyle(
-                      color: activo ? tema.texto : Colors.white,
-                      fontSize: 12,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
-                  const SizedBox(width: 6),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 2,
-                    ),
-                    decoration: BoxDecoration(
-                      color: activo
-                          ? tema.primario.withOpacity(0.12)
-                          : Colors.white.withOpacity(0.16),
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      count.toString(),
-                      style: TextStyle(
-                        color: activo ? tema.primario : Colors.white,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w900,
-                      ),
-                    ),
-                  ),
-                ],
+              if (esDiaria)
+                TextButton.icon(
+                  onPressed: () => navegar('vida_diaria'),
+                  style: TextButton.styleFrom(foregroundColor: Noche.lila),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Agregar', style: TextStyle(fontWeight: FontWeight.w800)),
+                )
+              else
+                TextButton.icon(
+                  onPressed: () => navegar('misiones'),
+                  style: TextButton.styleFrom(foregroundColor: Noche.lila),
+                  icon: const Icon(Icons.add, size: 18),
+                  label: const Text('Nueva', style: TextStyle(fontWeight: FontWeight.w800)),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (esPrioridades)
+            buildAyudaPrioridades()
+          else
+            buildControlesFiltro(compacto: compacto, esDiaria: esDiaria),
+          const SizedBox(height: 12),
+          if (!cargaInicialHecha && lista.isEmpty)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: Center(
+                child: CircularProgressIndicator(color: Colors.white),
               ),
-            ),
-          );
-        },
+            )
+          else if (lista.isEmpty)
+            buildVacio()
+          else if (esPrioridades)
+            buildListaPrioridades(lista, compacto)
+          else
+            ...lista.map((mision) => buildTarjetaMision(mision, compacto)),
+        ],
       ),
     );
   }
 
+  Widget buildAyudaPrioridades() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.07),
+        borderRadius: BorderRadius.circular(16),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.drag_indicator_rounded, color: Noche.lila),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Arrastra cada misión desde el ícono ⠿ para cambiar el orden. #1 es lo primero que harás.',
+              style: TextStyle(
+                color: Noche.textoSuave,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget chipTiempo(String id, String label, IconData? icono) {
+    final activo = filtroTiempo == id;
+
+    return GestureDetector(
+      onTap: () => setState(() => filtroTiempo = id),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        decoration: BoxDecoration(
+          gradient: activo
+              ? const LinearGradient(colors: [Color(0xFFC4B5FD), Color(0xFFA78BFA)])
+              : null,
+          color: activo ? null : const Color(0xFF1B1550).withOpacity(0.7),
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: activo ? Colors.transparent : Noche.borde.withOpacity(0.6),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icono != null) ...[
+              Icon(icono, size: 16, color: activo ? Noche.tarjetaTexto : Colors.white),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                color: activo ? Noche.tarjetaTexto : Colors.white,
+                fontSize: 13,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget buildControlesFiltro({required bool compacto, required bool esDiaria}) {
+    final buscador = SizedBox(
+      height: 44,
+      child: TextField(
+        controller: busquedaController,
+        onChanged: (valor) => setState(() => busqueda = valor),
+        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+        cursorColor: Noche.lila,
+        decoration: InputDecoration(
+          hintText: 'Buscar misión...',
+          hintStyle: const TextStyle(color: Noche.textoTenue),
+          prefixIcon: const Icon(Icons.search, color: Noche.textoSuave),
+          suffixIcon: busqueda.isEmpty
+              ? null
+              : IconButton(
+                  icon: const Icon(Icons.close, color: Noche.textoSuave, size: 18),
+                  onPressed: () {
+                    busquedaController.clear();
+                    setState(() => busqueda = '');
+                  },
+                ),
+          filled: true,
+          fillColor: const Color(0xFF1B1550).withOpacity(0.7),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(999),
+            borderSide: BorderSide(color: Noche.borde.withOpacity(0.6)),
+          ),
+          enabledBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(999),
+            borderSide: BorderSide(color: Noche.borde.withOpacity(0.6)),
+          ),
+          focusedBorder: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(999),
+            borderSide: const BorderSide(color: Noche.lila),
+          ),
+        ),
+      ),
+    );
+
+    if (esDiaria) return buscador;
+
+    final categoriaActiva = filtroTipoMision != filtroTodosTipos &&
+        tiposMisionesDisponibles.contains(filtroTipoMision);
+
+    final chips = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        chipTiempo('todas', 'Todas', null),
+        chipTiempo('hoy', 'Hoy', Icons.calendar_today_rounded),
+        chipTiempo('semana', 'Esta semana', Icons.date_range_rounded),
+        GestureDetector(
+          onTap: seleccionarTipoMisionConBuscador,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+            decoration: BoxDecoration(
+              color: categoriaActiva
+                  ? Noche.morado.withOpacity(0.35)
+                  : const Color(0xFF1B1550).withOpacity(0.7),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(color: Noche.borde.withOpacity(0.6)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(Icons.tune_rounded, size: 16, color: Colors.white),
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 140),
+                  child: Text(
+                    categoriaActiva ? filtroTipoMision : 'Categoría',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+
+    if (compacto) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [chips, const SizedBox(height: 10), buscador],
+      );
+    }
+
+    return Row(
+      children: [
+        Expanded(child: chips),
+        const SizedBox(width: 10),
+        SizedBox(width: 240, child: buscador),
+      ],
+    );
+  }
+
   Future<void> seleccionarTipoMisionConBuscador() async {
-    final controller = TextEditingController();
     final tipos = tiposMisionesDisponibles;
 
     final seleccionado = await showDialog<String>(
       context: context,
       builder: (dialogContext) {
-        String busqueda = '';
+        String texto = '';
 
         return StatefulBuilder(
           builder: (context, setLocalState) {
-            final filtrados = tipos.where((tipo) {
-              return tipo.toLowerCase().contains(busqueda.trim().toLowerCase());
-            }).toList();
+            final filtrados = tipos
+                .where((t) => t.toLowerCase().contains(texto.trim().toLowerCase()))
+                .toList();
 
             return AlertDialog(
               backgroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(22),
-              ),
-              title: Text(
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+              title: const Text(
                 'Filtrar por categoría',
-                style: TextStyle(
-                  color: tema.texto,
-                  fontWeight: FontWeight.w900,
-                ),
+                style: TextStyle(fontWeight: FontWeight.w900),
               ),
               content: SizedBox(
-                width: 420,
-                height: 420,
+                width: 400,
+                height: 400,
                 child: Column(
                   children: [
                     TextField(
-                      controller: controller,
                       autofocus: true,
-                      onChanged: (value) {
-                        setLocalState(() {
-                          busqueda = value;
-                        });
-                      },
+                      onChanged: (v) => setLocalState(() => texto = v),
                       decoration: InputDecoration(
                         hintText: 'Buscar categoría...',
-                        prefixIcon: Icon(Icons.search, color: tema.primario),
-                        filled: true,
-                        fillColor: const Color(0xFFF8FAFC),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(15),
-                          borderSide: const BorderSide(color: Color(0xFFE2E8F0)),
-                        ),
+                        prefixIcon: const Icon(Icons.search),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(15)),
                       ),
                     ),
                     const SizedBox(height: 10),
@@ -3571,28 +3141,19 @@ class _DashboardScreenState extends State<DashboardScreen>
                       child: ListView(
                         children: [
                           ListTile(
-                            leading: Icon(Icons.all_inclusive, color: tema.primario),
-                            title: const Text(
-                              'Todas',
-                              style: TextStyle(fontWeight: FontWeight.w900),
-                            ),
+                            leading: const Icon(Icons.all_inclusive, color: Noche.moradoFuerte),
+                            title: const Text('Todas', style: TextStyle(fontWeight: FontWeight.w900)),
                             trailing: filtroTipoMision == filtroTodosTipos
-                                ? Icon(Icons.check_circle, color: tema.exito)
+                                ? const Icon(Icons.check_circle, color: Color(0xFF10B981))
                                 : null,
                             onTap: () => Navigator.pop(dialogContext, filtroTodosTipos),
                           ),
                           ...filtrados.map((tipo) {
                             return ListTile(
-                              leading: Icon(
-                                obtenerIconoPorTipo(tipo),
-                                color: obtenerColorPorTipo(tipo),
-                              ),
-                              title: Text(
-                                tipo,
-                                style: const TextStyle(fontWeight: FontWeight.w800),
-                              ),
+                              leading: Icon(obtenerIconoPorTipo(tipo), color: obtenerColorPorTipo(tipo)),
+                              title: Text(tipo, style: const TextStyle(fontWeight: FontWeight.w800)),
                               trailing: filtroTipoMision == tipo
-                                  ? Icon(Icons.check_circle, color: tema.exito)
+                                  ? const Icon(Icons.check_circle, color: Color(0xFF10B981))
                                   : null,
                               onTap: () => Navigator.pop(dialogContext, tipo),
                             );
@@ -3606,13 +3167,7 @@ class _DashboardScreenState extends State<DashboardScreen>
               actions: [
                 TextButton(
                   onPressed: () => Navigator.pop(dialogContext),
-                  child: Text(
-                    'Cancelar',
-                    style: TextStyle(
-                      color: tema.primario,
-                      fontWeight: FontWeight.w900,
-                    ),
-                  ),
+                  child: const Text('Cancelar'),
                 ),
               ],
             );
@@ -3621,8 +3176,6 @@ class _DashboardScreenState extends State<DashboardScreen>
       },
     );
 
-    controller.dispose();
-
     if (seleccionado == null || !mounted) return;
 
     setState(() {
@@ -3630,150 +3183,391 @@ class _DashboardScreenState extends State<DashboardScreen>
     });
   }
 
-  Widget buildTipoFilterSelect() {
-    final valorSeguro = filtroTipoMision == filtroTodosTipos ||
-            tiposMisionesDisponibles.contains(filtroTipoMision)
-        ? filtroTipoMision
-        : filtroTodosTipos;
-    final etiqueta = valorSeguro == filtroTodosTipos ? 'Todas' : valorSeguro;
-
-    return GestureDetector(
-      onTap: seleccionarTipoMisionConBuscador,
-      child: Container(
-        height: 46,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.16),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: Colors.white.withOpacity(0.24),
-            width: 1.2,
+  Widget buildVacio() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 26),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.06),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withOpacity(0.10)),
+      ),
+      child: Column(
+        children: [
+          const Icon(Icons.nights_stay_rounded, color: Noche.lila, size: 40),
+          const SizedBox(height: 10),
+          Text(
+            textoVacioFiltro,
+            textAlign: TextAlign.center,
+            style: const TextStyle(
+              color: Noche.textoSuave,
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+              height: 1.4,
+            ),
           ),
-        ),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.search_rounded,
-              size: 18,
-              color: Colors.white,
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                etiqueta,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                ),
-              ),
-            ),
-            const Icon(
-              Icons.keyboard_arrow_down_rounded,
-              color: Colors.white,
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
 
-  Widget buildMissionsArea() {
-    final lista = misionesFiltradas;
+  Widget buildTarjetaMision(
+    Map<String, dynamic> mision,
+    bool compacto, {
+    Widget? manija,
+    Key? key,
+  }) {
+    final id = toInt(mision['id'], 0);
+    final accionando = mision['esDiaria'] == true
+        ? idMisionDiariaAccionando == id
+        : idMisionAccionando == id;
 
-    if (cargandoMisiones ||
-        (filtroMisiones == 'vida_diaria' && cargandoMisionesDiarias) ||
-        (filtroMisiones == 'ejercicio' && cargandoRutinasEjercicio)) {
-      return Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const CircularProgressIndicator(
-              color: Colors.white,
-            ),
-            const SizedBox(height: 10),
-            Text(
-              filtroMisiones == 'vida_diaria'
-                  ? 'Cargando vida diaria...'
-                  : filtroMisiones == 'ejercicio'
-                      ? 'Cargando ejercicio...'
-                      : 'Cargando misiones...',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ],
-        ),
-      );
-    }
+    return TarjetaMision(
+      key: key,
+      mision: mision,
+      compacto: compacto,
+      accionando: accionando,
+      puedeCompletar: puedeCompletar(mision),
+      manija: manija,
+      onTap: () => abrirDetalle(mision),
+      onCompletar: () => completarMision(mision),
+      onCambiarFecha: () => cambiarFechaTerminado(mision),
+      onMenu: (accion) {
+        switch (accion) {
+          case 'detalle':
+            abrirDetalle(mision);
+            break;
+          case 'prioridad':
+            abrirModalOrdenPrioridad(mision);
+            break;
+          case 'quitar_prioridad':
+            guardarOrdenPrioridad(mision, null);
+            break;
+          case 'fecha':
+            cambiarFechaTerminado(mision);
+            break;
+          case 'completar':
+            completarMision(mision);
+            break;
+        }
+      },
+    );
+  }
 
-    if (lista.isEmpty) {
-      return ListView(
-        padding: const EdgeInsets.only(top: 10, bottom: 28),
-        children: [
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.14),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(
-                color: Colors.white.withOpacity(0.22),
-              ),
-            ),
-            child: Column(
-              children: [
-                const Icon(
-                  Icons.dark_mode_outlined,
-                  size: 38,
-                  color: Colors.white,
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  textoVacioFiltro,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  descripcionVacioFiltro,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                    color: Color(0xFFC7D2FE),
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    height: 1.45,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      );
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.only(top: 10, bottom: 28),
+  Widget buildListaPrioridades(List<Map<String, dynamic>> lista, bool compacto) {
+    return ReorderableListView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      buildDefaultDragHandles: false,
       itemCount: lista.length,
+      onReorder: reordenarPrioridades,
+      proxyDecorator: (child, index, animation) {
+        return Material(
+          color: Colors.transparent,
+          elevation: 10,
+          shadowColor: Noche.morado.withOpacity(0.6),
+          borderRadius: BorderRadius.circular(22),
+          child: child,
+        );
+      },
       itemBuilder: (context, index) {
         final mision = lista[index];
 
-        return AnimatedMissionCard(
-          mision: mision,
-          index: index,
-          onComplete: () => completarMision(mision),
-          onChangeEndDate: () => cambiarFechaTerminado(mision),
-          onSetPriority: () => abrirModalOrdenPrioridad(mision),
-          mostrarBotonPrioridad: filtroMisiones == 'pendientes',
+        return buildTarjetaMision(
+          mision,
+          compacto,
+          key: ValueKey('prioridad_${mision['id']}'),
+          manija: ReorderableDragStartListener(
+            index: index,
+            child: const MouseRegion(
+              cursor: SystemMouseCursors.grab,
+              child: Padding(
+                padding: EdgeInsets.all(4),
+                child: Icon(
+                  Icons.drag_indicator_rounded,
+                  color: Color(0xFF8B87B8),
+                  size: 26,
+                ),
+              ),
+            ),
+          ),
         );
       },
+    );
+  }
+
+  // ---------- Tarjetas laterales ----------
+
+  Map<String, dynamic> get progresoResumen {
+    final raw = resumen?['progreso'];
+    return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
+  }
+
+  Widget encabezadoTarjeta(IconData icono, Color color, String titulo) {
+    return Row(
+      children: [
+        Icon(icono, color: color, size: 24),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(
+            titulo,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 17,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget filaLeyenda(IconData icono, Color color, String texto, int valor) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Icon(icono, size: 16, color: color),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Text(
+              texto,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                color: Noche.textoSuave,
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ),
+          Text(
+            '$valor',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildTarjetaProgreso({bool compacta = false}) {
+    final p = progresoResumen;
+    final porcentaje = toInt(p['porcentaje'], 0);
+    final anillo = compacta ? 92.0 : 110.0;
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: Noche.panelDecoracion(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          encabezadoTarjeta(Icons.insights_rounded, Noche.cian, 'Progreso general'),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              AnilloProgreso(valor: porcentaje / 100, tamano: anillo),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  children: [
+                    filaLeyenda(Icons.flag_rounded, Noche.lila, 'Total', toInt(p['total'], 0)),
+                    filaLeyenda(Icons.check_circle, Noche.verde, 'Terminadas', toInt(p['terminadas'], 0)),
+                    filaLeyenda(Icons.schedule_rounded, Noche.cian, 'En proceso', toInt(p['en_proceso'], 0)),
+                    filaLeyenda(Icons.warning_amber_rounded, Noche.rojo, 'Vencidas', toInt(p['vencidas'], 0)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildTarjetaRacha({bool compacta = false}) {
+    final dias = toInt(resumen?['racha_dias'], 0);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: Noche.panelDecoracion(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          encabezadoTarjeta(Icons.local_fire_department_rounded, Noche.naranja, 'Racha'),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (!compacta)
+                      const Text(
+                        'Racha actual',
+                        style: TextStyle(
+                          color: Noche.textoSuave,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        dias == 1 ? '1 día' : '$dias días',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 30,
+                          fontWeight: FontWeight.w900,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF818CF8), Color(0xFF6D28D9)],
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: const Icon(Icons.event_available_rounded, color: Colors.white),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            dias == 0 ? 'Completa algo hoy para iniciarla' : '¡No la rompas!',
+            style: const TextStyle(
+              color: Noche.textoTenue,
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildTarjetaExperiencia() {
+    final semana = resumen?['exp_por_dia'];
+    final valores = semana is List
+        ? semana.map((d) => d is Map ? toInt(d['exp'], 0) : 0).toList()
+        : <int>[];
+    final total = toInt(resumen?['exp_semana'], 0);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: Noche.panelDecoracion(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          encabezadoTarjeta(Icons.bolt_rounded, const Color(0xFFFACC15), 'Experiencia'),
+          const SizedBox(height: 8),
+          const Text(
+            'Últimos 7 días',
+            style: TextStyle(
+              color: Noche.textoSuave,
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    '+$total XP',
+                    style: const TextStyle(
+                      color: Noche.verde,
+                      fontSize: 28,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              BarrasSemana(valores: valores),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget buildTarjetaMetas() {
+    final metas = resumen?['metas_dia'];
+    final m = metas is Map ? Map<String, dynamic>.from(metas) : <String, dynamic>{};
+    final total = toInt(m['total'], 0);
+    final hechas = toInt(m['completadas'], 0);
+    final porcentaje = toInt(m['porcentaje'], 0);
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: Noche.panelDecoracion(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          encabezadoTarjeta(Icons.track_changes_rounded, Noche.cian, 'Metas del día'),
+          const SizedBox(height: 10),
+          Text(
+            total == 0 ? 'Sin metas para hoy' : '$hechas de $total completadas',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 14,
+              fontWeight: FontWeight.w800,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Expanded(
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: total == 0 ? 0 : hechas / total,
+                    minHeight: 12,
+                    backgroundColor: Colors.white.withOpacity(0.12),
+                    valueColor: const AlwaysStoppedAnimation(Color(0xFF34D399)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Text(
+                '$porcentaje%',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          const Text(
+            'Vida diaria de hoy + misiones que vencen hoy',
+            style: TextStyle(
+              color: Noche.textoTenue,
+              fontSize: 11,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -4047,265 +3841,176 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 }
 
-class ScreenButton extends StatefulWidget {
-  final String title;
-  final IconData icon;
+// ============================================================
+// WIDGETS DEL TABLERO
+// ============================================================
+
+class TarjetaFiltro extends StatelessWidget {
+  final String label;
+  final IconData icono;
   final Color color;
-  final VoidCallback onPress;
+  final String badge;
+  final bool activa;
+  final VoidCallback onTap;
 
-  const ScreenButton({
+  const TarjetaFiltro({
     super.key,
-    required this.title,
-    required this.icon,
+    required this.label,
+    required this.icono,
     required this.color,
-    required this.onPress,
+    required this.badge,
+    required this.activa,
+    required this.onTap,
   });
-
-  @override
-  State<ScreenButton> createState() => _ScreenButtonState();
-}
-
-class _ScreenButtonState extends State<ScreenButton>
-    with SingleTickerProviderStateMixin {
-  late AnimationController controller;
-  late Animation<double> scaleAnimation;
-
-  @override
-  void initState() {
-    super.initState();
-
-    controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 120),
-      lowerBound: 0.94,
-      upperBound: 1,
-      value: 1,
-    );
-
-    scaleAnimation = controller;
-  }
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  void pressIn() {
-    controller.reverse();
-  }
-
-  void pressOut() {
-    controller.forward();
-  }
 
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
-      onTap: widget.onPress,
-      onTapDown: (_) => pressIn(),
-      onTapUp: (_) => pressOut(),
-      onTapCancel: pressOut,
-      child: AnimatedBuilder(
-        animation: scaleAnimation,
-        builder: (context, child) {
-          return Transform.scale(
-            scale: scaleAnimation.value,
-            child: child,
-          );
-        },
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 58),
-          padding: const EdgeInsets.symmetric(
-            vertical: 8,
-            horizontal: 8,
-          ),
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(17),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.07),
-                blurRadius: 10,
-                offset: const Offset(0, 5),
-              ),
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        height: 96,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              color.withOpacity(activa ? 0.62 : 0.30),
+              color.withOpacity(activa ? 0.28 : 0.10),
             ],
           ),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                width: 30,
-                height: 30,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: color.withOpacity(activa ? 1 : 0.55),
+            width: activa ? 2.2 : 1.3,
+          ),
+          boxShadow: activa
+              ? [BoxShadow(color: color.withOpacity(0.55), blurRadius: 18)]
+              : const [],
+        ),
+        child: Stack(
+          children: [
+            Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icono, color: Colors.white, size: 32),
+                    const SizedBox(height: 6),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Positioned(
+              top: 6,
+              right: 6,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                constraints: const BoxConstraints(minWidth: 24),
                 decoration: BoxDecoration(
-                  color: widget.color,
-                  shape: BoxShape.circle,
+                  color: color,
+                  borderRadius: BorderRadius.circular(999),
+                  border: Border.all(color: Colors.white.withOpacity(0.85), width: 1.4),
                 ),
-                child: Icon(
-                  widget.icon,
-                  color: Colors.white,
-                  size: 18,
-                ),
-              ),
-              const SizedBox(height: 5),
-              Text(
-                widget.title,
-                textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: Color(0xFF1E293B),
-                  fontSize: 10,
-                  fontWeight: FontWeight.w900,
+                child: Text(
+                  badge,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w900,
+                  ),
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class AnimatedMissionCard extends StatefulWidget {
-  final Map<String, dynamic> mision;
-  final int index;
-  final VoidCallback onComplete;
-  final VoidCallback onChangeEndDate;
-  final VoidCallback onSetPriority;
-  final bool mostrarBotonPrioridad;
+class _EstiloMision {
+  final Color fondo;
+  final Color franja;
+  final Color pildoraFondo;
+  final Color pildoraTexto;
 
-  const AnimatedMissionCard({
-    super.key,
-    required this.mision,
-    required this.index,
-    required this.onComplete,
-    required this.onChangeEndDate,
-    required this.onSetPriority,
-    required this.mostrarBotonPrioridad,
-  });
-
-  @override
-  State<AnimatedMissionCard> createState() => _AnimatedMissionCardState();
+  const _EstiloMision(this.fondo, this.franja, this.pildoraFondo, this.pildoraTexto);
 }
 
-class _AnimatedMissionCardState extends State<AnimatedMissionCard>
-    with TickerProviderStateMixin {
-  late AnimationController introController;
-  late AnimationController pressController;
+class TarjetaMision extends StatelessWidget {
+  final Map<String, dynamic> mision;
+  final bool compacto;
+  final bool accionando;
+  final bool puedeCompletar;
+  final Widget? manija;
+  final VoidCallback onTap;
+  final VoidCallback onCompletar;
+  final VoidCallback onCambiarFecha;
+  final ValueChanged<String> onMenu;
 
-  late Animation<double> fadeAnimation;
-  late Animation<double> slideAnimation;
-  late Animation<double> scaleAnimation;
+  const TarjetaMision({
+    super.key,
+    required this.mision,
+    required this.compacto,
+    required this.accionando,
+    required this.puedeCompletar,
+    required this.onTap,
+    required this.onCompletar,
+    required this.onCambiarFecha,
+    required this.onMenu,
+    this.manija,
+  });
 
-  @override
-  void initState() {
-    super.initState();
+  static String _estatus(dynamic v) => (v ?? '').toString().trim().toLowerCase();
 
-    introController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 450),
-    );
-
-    pressController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 120),
-      lowerBound: 0.97,
-      upperBound: 1,
-      value: 1,
-    );
-
-    fadeAnimation = Tween<double>(
-      begin: 0,
-      end: 1,
-    ).animate(
-      CurvedAnimation(
-        parent: introController,
-        curve: Curves.easeOut,
-      ),
-    );
-
-    slideAnimation = Tween<double>(
-      begin: 35,
-      end: 0,
-    ).animate(
-      CurvedAnimation(
-        parent: introController,
-        curve: Curves.easeOutBack,
-      ),
-    );
-
-    scaleAnimation = pressController;
-
-    Future.delayed(Duration(milliseconds: widget.index * 70), () {
-      if (!mounted) return;
-      introController.forward();
-    });
+  static bool _terminado(dynamic v) {
+    final e = _estatus(v);
+    return e == 'completada' || e == 'completado' || e == 'terminada' || e == 'terminado';
   }
 
-  @override
-  void dispose() {
-    introController.dispose();
-    pressController.dispose();
-    super.dispose();
+  static bool _noCumplido(dynamic v) {
+    final e = _estatus(v);
+    return e == 'no_cumplida' || e == 'no cumplida' || e == 'fallida' || e == 'vencida';
   }
 
-  void pressIn() {
-    pressController.reverse();
-  }
-
-  void pressOut() {
-    pressController.forward();
-  }
-
-  bool estatusEsTerminado(dynamic valor) {
-    final estatus = (valor ?? '').toString().trim().toLowerCase();
-
-    return estatus == 'completada' ||
-        estatus == 'completado' ||
-        estatus == 'terminada' ||
-        estatus == 'terminado' ||
-        estatus == 'finalizada' ||
-        estatus == 'finalizado';
-  }
-
-  bool estatusEsNoCumplido(dynamic valor) {
-    final estatus = (valor ?? '').toString().trim().toLowerCase();
-
-    return estatus == 'no_cumplida' ||
-        estatus == 'no cumplida' ||
-        estatus == 'no_cumplido' ||
-        estatus == 'no cumplido' ||
-        estatus == 'fallida' ||
-        estatus == 'vencida';
-  }
-
-  bool estatusEsPendiente(dynamic valor) {
-    final estatus = (valor ?? '').toString().trim().toLowerCase();
-
-    return estatus.isEmpty ||
-        estatus == 'pendiente' ||
-        estatus == 'activa' ||
-        estatus == 'activo';
+  static int _entero(dynamic v) {
+    if (v is int) return v;
+    if (v is double) return v.round();
+    return int.tryParse('${v ?? ''}') ?? 0;
   }
 
   @override
   Widget build(BuildContext context) {
-    final mision = widget.mision;
     final esDiaria = mision['esDiaria'] == true;
-    final esEjercicio = mision['esEjercicio'] == true;
-    final esRutinaEspecial = esDiaria || esEjercicio;
+    final completada = mision['completada'] == true || _terminado(mision['estatus']);
+    final noCumplida = !esDiaria && (mision['noCumplida'] == true || _noCumplido(mision['estatus']));
+    final estado = mision['estadoTiempo']?.toString() ?? '';
+    final vencida = !esDiaria && estado == 'vencida';
+    final porAbrir = !esDiaria && estado == 'por_abrir';
+    final futura = !esDiaria && estado == 'futura';
+    final atrasada = !esDiaria && estado == 'atrasada';
+    final enProceso = !esDiaria && estado == 'en_proceso';
+    final orden = int.tryParse('${mision['orden_prioridad'] ?? ''}');
+    final xp = _entero(mision['xp'] ?? mision['valor_exp']);
+    final subsTotal = _entero(mision['submisiones_total']);
+    final subsHechas = _entero(mision['submisiones_completadas']);
+    final subsPendientes = subsTotal - subsHechas;
 
-    final completada =
-        mision['completada'] == true || estatusEsTerminado(mision['estatus']);
-    final noCumplida =
-        mision['noCumplida'] == true || estatusEsNoCumplido(mision['estatus']);
-    final porAbrir = mision['estadoTiempo'] == 'por_abrir';
-    final futura = mision['estadoTiempo'] == 'futura';
-    final atrasada = mision['estadoTiempo'] == 'atrasada';
-    final vencida = mision['estadoTiempo'] == 'vencida';
-    final enProceso = mision['estadoTiempo'] == 'en_proceso';
-    final ordenPrioridad = int.tryParse(
-      (mision['orden_prioridad'] ?? '').toString().trim(),
-    );
     final prioridad = (mision['prioridad'] ?? 'media').toString().toLowerCase();
     final prioridadTexto = prioridad == 'alta' || prioridad == 'high'
         ? 'Alta'
@@ -4313,16 +4018,13 @@ class _AnimatedMissionCardState extends State<AnimatedMissionCard>
             ? 'Baja'
             : 'Media';
     final prioridadColor = prioridad == 'alta' || prioridad == 'high'
-        ? const Color(0xFFDC2626)
+        ? const Color(0xFFE11D48)
         : prioridad == 'baja' || prioridad == 'low'
             ? const Color(0xFF16A34A)
-            : const Color(0xFFF59E0B);
+            : const Color(0xFFD97706);
 
     String textoEstado() {
-      if (esEjercicio && completada) return 'Rutina hecha';
-      if (esEjercicio) return 'Ejercicio';
-      if (esDiaria && completada) return 'Cumplida hoy';
-      if (esDiaria) return 'Vida diaria';
+      if (esDiaria) return completada ? 'Cumplida hoy' : 'Hoy';
       if (completada) return 'Terminada';
       if (noCumplida) return 'No cumplida';
       if (vencida) return 'Vencida';
@@ -4333,449 +4035,328 @@ class _AnimatedMissionCardState extends State<AnimatedMissionCard>
       return 'Activa';
     }
 
-    Color background = Colors.white;
-    Color border = Colors.transparent;
-    Color badgeBg = const Color(0xFFEEF2FF);
-    Color badgeText = const Color(0xFF4F46E5);
-
+    _EstiloMision estilo;
     if (noCumplida || vencida) {
-      background = const Color(0xFFFFF1F2);
-      border = const Color(0xFFFECACA);
-      badgeBg = const Color(0xFFFEE2E2);
-      badgeText = const Color(0xFFB91C1C);
-    } else if (atrasada) {
-      background = const Color(0xFFFFFBEB);
-      border = const Color(0xFFFDE68A);
-      badgeBg = const Color(0xFFFEF3C7);
-      badgeText = const Color(0xFF92400E);
-    } else if (enProceso) {
-      background = const Color(0xFFECFDF5);
-      border = const Color(0xFFBBF7D0);
-      badgeBg = const Color(0xFFD1FAE5);
-      badgeText = const Color(0xFF047857);
-    } else if (porAbrir || futura) {
-      background = const Color(0xFFEFF6FF);
-      border = const Color(0xFFBFDBFE);
-      badgeBg = const Color(0xFFDBEAFE);
-      badgeText = const Color(0xFF0369A1);
+      estilo = const _EstiloMision(Color(0xFFFCEFF5), Color(0xFFE11D48), Color(0xFFFFE4E6), Color(0xFFBE123C));
     } else if (completada) {
-      background = const Color(0xFFF0FDF4);
-      border = const Color(0xFFBBF7D0);
-      badgeBg = const Color(0xFFDCFCE7);
-      badgeText = const Color(0xFF16A34A);
+      estilo = const _EstiloMision(Color(0xFFF0FDF4), Color(0xFF16A34A), Color(0xFFDCFCE7), Color(0xFF15803D));
+    } else if (esDiaria) {
+      estilo = const _EstiloMision(Color(0xFFEFF8FF), Color(0xFF0EA5E9), Color(0xFFE0F2FE), Color(0xFF0369A1));
+    } else if (atrasada) {
+      estilo = const _EstiloMision(Color(0xFFFFFAEB), Color(0xFFF59E0B), Color(0xFFFEF3C7), Color(0xFF92400E));
+    } else if (enProceso) {
+      estilo = const _EstiloMision(Color(0xFFF0FDF7), Color(0xFF10B981), Color(0xFFD1FAE5), Color(0xFF047857));
+    } else if (porAbrir || futura) {
+      estilo = const _EstiloMision(Color(0xFFEFF4FF), Color(0xFF3B82F6), Color(0xFFDBEAFE), Color(0xFF1D4ED8));
+    } else {
+      estilo = const _EstiloMision(Color(0xFFF6F3FF), Color(0xFF8B5CF6), Color(0xFFEDE9FE), Color(0xFF6D28D9));
     }
 
-    final Color missionColor = mision['color'] is Color
-        ? mision['color']
-        : const Color(0xFF4F46E5);
+    final Color colorIcono = (noCumplida || vencida)
+        ? const Color(0xFFE11D48)
+        : mision['color'] is Color
+            ? mision['color'] as Color
+            : const Color(0xFF7C3AED);
+    final IconData icono = esDiaria
+        ? Icons.event_available_rounded
+        : (noCumplida || vencida)
+            ? Icons.flag_outlined
+            : mision['icono'] is IconData
+                ? mision['icono'] as IconData
+                : Icons.flag_outlined;
 
-    final IconData icon = mision['icono'] is IconData
-        ? mision['icono']
-        : Icons.flag_outlined;
+    String? aviso;
+    Color avisoColor = const Color(0xFFBE123C);
+    Color avisoFondo = const Color(0xFFFFE4E6);
+    IconData avisoIcono = Icons.warning_amber_rounded;
 
-    final int xp = mision['xp'] is int
-        ? mision['xp']
-        : int.tryParse('${mision['xp'] ?? 0}') ?? 0;
+    if (noCumplida) {
+      aviso = 'No cumplida. Penalización: -${mision['penalizacion'] ?? 0} XP';
+    } else if (vencida) {
+      aviso = 'Tiempo agotado. Debe cerrarse como no cumplida y aplicar penalización.';
+    } else if (completada && !esDiaria) {
+      final fecha = mision['fecha_completada']?.toString() ?? '';
+      aviso = fecha.length >= 16 ? 'Terminada a las ${fecha.substring(11, 16)}' : 'Terminada';
+      avisoColor = const Color(0xFF15803D);
+      avisoFondo = const Color(0xFFDCFCE7);
+      avisoIcono = Icons.check_circle_outline;
+    } else if (esDiaria && completada) {
+      aviso = 'Lista por hoy. Mañana se reinicia.';
+      avisoColor = const Color(0xFF15803D);
+      avisoFondo = const Color(0xFFDCFCE7);
+      avisoIcono = Icons.check_circle_outline;
+    } else if (enProceso) {
+      aviso = 'Puedes cumplirla hasta ${mision['fechaLimiteTexto'] ?? '--'}';
+      avisoColor = const Color(0xFF047857);
+      avisoFondo = const Color(0xFFD1FAE5);
+      avisoIcono = Icons.play_circle_outline;
+    } else if (atrasada) {
+      aviso = 'Ya inició, todavía puedes cumplirla.';
+      avisoColor = const Color(0xFF92400E);
+      avisoFondo = const Color(0xFFFEF3C7);
+      avisoIcono = Icons.error_outline;
+    } else if (porAbrir) {
+      aviso = 'Abre en ${mision['cuentaRegresiva'] ?? ''}';
+      avisoColor = const Color(0xFF1D4ED8);
+      avisoFondo = const Color(0xFFDBEAFE);
+      avisoIcono = Icons.hourglass_empty_rounded;
+    }
 
-    return AnimatedBuilder(
-      animation: Listenable.merge([
-        introController,
-        pressController,
-      ]),
-      builder: (context, child) {
-        return Opacity(
-          opacity: fadeAnimation.value,
-          child: Transform.translate(
-            offset: Offset(0, slideAnimation.value),
-            child: Transform.scale(
-              scale: scaleAnimation.value,
-              child: child,
-            ),
-          ),
-        );
-      },
-      child: GestureDetector(
-        onTapDown: (_) => pressIn(),
-        onTapUp: (_) => pressOut(),
-        onTapCancel: pressOut,
-        child: Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          padding: const EdgeInsets.all(14),
+    final descripcion = (mision['descripcion'] ?? '').toString().trim();
+
+    final contenido = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (manija != null) ...[
+          manija!,
+          const SizedBox(width: 2),
+        ],
+        Container(
+          width: compacto ? 42 : 52,
+          height: compacto ? 42 : 52,
           decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: border,
-              width: border == Colors.transparent ? 0 : 1.4,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [colorIcono.withOpacity(0.85), colorIcono],
             ),
+            borderRadius: BorderRadius.circular(compacto ? 13 : 16),
             boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(0.07),
-                blurRadius: 12,
-                offset: const Offset(0, 6),
-              ),
+              BoxShadow(color: colorIcono.withOpacity(0.35), blurRadius: 10, offset: const Offset(0, 4)),
             ],
           ),
-          child: Row(
+          child: Icon(icono, color: Colors.white, size: compacto ? 22 : 26),
+        ),
+        SizedBox(width: compacto ? 10 : 14),
+        Expanded(
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Container(
-                width: 52,
-                height: 52,
-                decoration: BoxDecoration(
-                  color: missionColor,
-                  borderRadius: BorderRadius.circular(18),
-                  border: Border.all(
-                    color: const Color(0xFFF8FAFC),
-                    width: 3,
-                  ),
-                ),
-                child: Icon(
-                  icon,
-                  color: Colors.white,
-                  size: 23,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            '${mision['categoria'] ?? 'Sin categoría'}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Color(0xFF64748B),
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 9,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: badgeBg,
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Text(
-                            textoEstado(),
-                            style: TextStyle(
-                              fontSize: 10,
-                              color: badgeText,
-                              fontWeight: FontWeight.w900,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      '${mision['titulo'] ?? 'Sin título'}',
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Text(
+                      '${mision['categoria'] ?? 'Sin categoría'}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                        fontSize: 16,
-                        color: Color(0xFF1E293B),
+                        color: Noche.tarjetaTextoSuave,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: estilo.pildoraFondo,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    child: Text(
+                      textoEstado(),
+                      style: TextStyle(
+                        color: estilo.pildoraTexto,
+                        fontSize: 12,
                         fontWeight: FontWeight.w900,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 2),
+              Text(
+                '${mision['titulo'] ?? 'Sin título'}',
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  color: Noche.tarjetaTexto,
+                  fontSize: compacto ? 17 : 19,
+                  fontWeight: FontWeight.w900,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                descripcion.isEmpty ? 'Sin descripción' : descripcion,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  color: Noche.tarjetaTextoSuave,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  height: 1.3,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: esDiaria
+                    ? [
+                        _chipFecha(Icons.schedule_rounded, 'Hora ${mision['horaInicio'] ?? '--:--'}'),
+                        _chipFecha(Icons.event_repeat_rounded, '${mision['fechaFinTexto'] ?? 'Hoy'}'),
+                      ]
+                    : [
+                        _chipFecha(Icons.calendar_today_outlined, 'Inicio ${mision['fechaInicioTexto'] ?? '--'}'),
+                        _chipFecha(Icons.flag_outlined, 'Final ${mision['fechaFinTexto'] ?? '--'}'),
+                      ],
+              ),
+              if (aviso != null) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: avisoFondo,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(avisoIcono, size: 16, color: avisoColor),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          aviso,
+                          style: TextStyle(
+                            color: avisoColor,
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (subsTotal > 0) ...[
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    const Icon(Icons.checklist_rounded, size: 17, color: Color(0xFF7C3AED)),
+                    const SizedBox(width: 5),
                     Text(
-                      '${mision['descripcion'] ?? 'Sin descripción'}',
+                      'Submisiones $subsHechas/$subsTotal',
                       style: const TextStyle(
-                        fontSize: 12,
-                        color: Color(0xFF64748B),
-                        fontWeight: FontWeight.w600,
-                        height: 1.34,
+                        color: Color(0xFF6D28D9),
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w900,
                       ),
                     ),
-                    const SizedBox(height: 9),
-                    Wrap(
-                      spacing: 7,
-                      runSpacing: 7,
-                      children: [
-                        buildScheduleBox(
-                          icon: Icons.calendar_today_outlined,
-                          text: esRutinaEspecial
-                              ? 'Hora ${mision['horaInicio'] ?? '--:--'}'
-                              : 'Inicio ${mision['fechaInicioTexto'] ?? '--/-- --:--'}',
-                        ),
-                        buildScheduleBox(
-                          icon: esRutinaEspecial
-                              ? Icons.event_repeat_outlined
-                              : Icons.flag_outlined,
-                          text: esRutinaEspecial
-                              ? '${mision['fechaFinTexto'] ?? 'Hoy'}'
-                              : 'Final ${mision['fechaFinTexto'] ?? '--/-- --:--'}',
-                        ),
-                      ],
-                    ),
-                    if (esEjercicio && !completada)
-                      buildInfoBox(
-                        icon: Icons.fitness_center_outlined,
-                        text: 'Cumple tu rutina de 40 a 60 minutos y gana XP.',
-                        bg: const Color(0xFFDBEAFE),
-                        color: const Color(0xFF0369A1),
-                      ),
-                    if (esEjercicio && completada)
-                      buildInfoBox(
-                        icon: Icons.check_circle_outline,
-                        text: 'Ya completaste esta rutina de ejercicio hoy.',
-                        bg: const Color(0xFFDCFCE7),
-                        color: const Color(0xFF16A34A),
-                      ),
-                    if (esDiaria && !completada)
-                      buildInfoBox(
-                        icon: Icons.auto_awesome_outlined,
-                        text: 'Puedes cumplirla una vez hoy. No penaliza si no la haces.',
-                        bg: const Color(0xFFD1FAE5),
-                        color: const Color(0xFF047857),
-                      ),
-                    if (esDiaria && completada)
-                      buildInfoBox(
-                        icon: Icons.check_circle_outline,
-                        text: 'Ya cumpliste esta misión hoy.',
-                        bg: const Color(0xFFDCFCE7),
-                        color: const Color(0xFF16A34A),
-                      ),
-                    if (!esRutinaEspecial && enProceso)
-                      buildInfoBox(
-                        icon: Icons.play_circle_outline,
-                        text:
-                            'Puedes cumplirla hasta ${mision['fechaLimiteTexto'] ?? '--/-- --:--'}.',
-                        bg: const Color(0xFFD1FAE5),
-                        color: const Color(0xFF047857),
-                      ),
-                    if (!esRutinaEspecial && (porAbrir || futura))
-                      buildInfoBox(
-                        icon: Icons.hourglass_empty,
-                        text: porAbrir
-                            ? 'Abre en ${mision['cuentaRegresiva'] ?? ''}'
-                            : 'Programada para más adelante.',
-                        bg: const Color(0xFFDBEAFE),
-                        color: const Color(0xFF0369A1),
-                      ),
-                    if (!esRutinaEspecial && atrasada)
-                      buildInfoBox(
-                        icon: Icons.error_outline,
-                        text: 'Ya inició, todavía puedes cumplirla.',
-                        bg: const Color(0xFFFEF3C7),
-                        color: const Color(0xFF92400E),
-                      ),
-                    if (!esRutinaEspecial && noCumplida)
-                      buildInfoBox(
-                        icon: Icons.warning_amber_outlined,
-                        text:
-                            'No cumplida. Penalización: -${mision['penalizacion'] ?? 0} XP',
-                        bg: const Color(0xFFFEE2E2),
-                        color: const Color(0xFFB91C1C),
-                      ),
-                    if (!esRutinaEspecial && vencida && !noCumplida)
-                      buildInfoBox(
-                        icon: Icons.warning_amber_outlined,
-                        text:
-                            'Tiempo agotado. Debe cerrarse como no cumplida y aplicar penalización.',
-                        bg: const Color(0xFFFEE2E2),
-                        color: const Color(0xFFB91C1C),
-                      ),
-                    if (widget.mostrarBotonPrioridad &&
-                        !esRutinaEspecial &&
-                        !completada &&
-                        !noCumplida) ...[
-                      const SizedBox(height: 11),
-                      SizedBox(
-                        width: double.infinity,
-                        child: OutlinedButton.icon(
-                          onPressed: widget.onSetPriority,
-                          icon: const Icon(Icons.format_list_numbered_rounded),
-                          label: Text(
-                            ordenPrioridad == null
-                                ? 'Asignar orden de prioridad'
-                                : 'Prioridad #$ordenPrioridad · Cambiar',
-                            style: const TextStyle(fontWeight: FontWeight.w900),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: const Color(0xFF4F46E5),
-                            side: const BorderSide(
-                              color: Color(0xFFC7D2FE),
-                              width: 1.4,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(999),
+                        child: LinearProgressIndicator(
+                          value: subsTotal == 0 ? 0 : subsHechas / subsTotal,
+                          minHeight: 7,
+                          backgroundColor: const Color(0xFFE9E5FF),
+                          valueColor: const AlwaysStoppedAnimation(Color(0xFF10B981)),
                         ),
                       ),
-                    ],
-                    if (!esRutinaEspecial && (vencida || noCumplida)) ...[
-                      const SizedBox(height: 11),
-                      SizedBox(
-                        width: double.infinity,
-                        child: FilledButton.icon(
-                          onPressed: widget.onChangeEndDate,
-                          icon: const Icon(Icons.edit_calendar_outlined),
-                          label: const Text(
-                            'Cambiar fecha de terminado',
-                            style: TextStyle(fontWeight: FontWeight.w900),
-                          ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: const Color(0xFFF59E0B),
-                            foregroundColor: Colors.white,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 11),
-                    Row(
-                      children: [
-                        if (!esRutinaEspecial && ordenPrioridad != null) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFFE0E7FF),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.format_list_numbered_rounded,
-                                  size: 15,
-                                  color: Color(0xFF4338CA),
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  '#$ordenPrioridad',
-                                  style: const TextStyle(
-                                    color: Color(0xFF4338CA),
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        if (!esRutinaEspecial) ...[
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
-                            ),
-                            decoration: BoxDecoration(
-                              color: prioridadColor.withOpacity(0.10),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.priority_high_rounded,
-                                  size: 15,
-                                  color: prioridadColor,
-                                ),
-                                const SizedBox(width: 3),
-                                Text(
-                                  prioridadTexto,
-                                  style: TextStyle(
-                                    color: prioridadColor,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.w900,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                        ],
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFFFFBEB),
-                            borderRadius: BorderRadius.circular(999),
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(
-                                Icons.flash_on,
-                                size: 15,
-                                color: Color(0xFFF59E0B),
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                '+$xp XP',
-                                style: const TextStyle(
-                                  color: Color(0xFF92400E),
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const Spacer(),
-                        buildCompleteButton(
-                          completada: completada,
-                          noCumplida: noCumplida,
-                          porAbrir: esRutinaEspecial ? false : porAbrir || futura,
-                          vencida: esRutinaEspecial ? false : vencida,
-                          esDiaria: esRutinaEspecial,
-                        ),
-                      ],
                     ),
                   ],
                 ),
+              ],
+              const SizedBox(height: 10),
+              Row(
+                children: [
+                  Expanded(
+                    child: Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        if (orden != null && !esDiaria)
+                          _chipDato(Icons.format_list_numbered_rounded, '#$orden', const Color(0xFF4338CA), const Color(0xFFE0E7FF)),
+                        if (!esDiaria)
+                          _chipDato(Icons.priority_high_rounded, prioridadTexto, prioridadColor, prioridadColor.withOpacity(0.12)),
+                        _chipDato(Icons.bolt_rounded, '+$xp XP', const Color(0xFFB45309), const Color(0xFFFEF3C7)),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  _botonAccion(
+                    esDiaria: esDiaria,
+                    completada: completada,
+                    cerrada: noCumplida || vencida,
+                    bloqueada: porAbrir || futura,
+                    subsPendientes: subsPendientes,
+                    subsTotal: subsTotal,
+                    subsHechas: subsHechas,
+                  ),
+                  if (!esDiaria) ...[
+                    const SizedBox(width: 6),
+                    _menu(
+                      completada: completada,
+                      cerrada: noCumplida || vencida,
+                      orden: orden,
+                    ),
+                  ],
+                ],
               ),
             ],
+          ),
+        ),
+      ],
+    );
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.22),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: Material(
+          color: estilo.fondo,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+          child: InkWell(
+            onTap: esDiaria ? null : onTap,
+            child: Stack(
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(compacto ? 12 : 18, 14, compacto ? 10 : 14, 12),
+                  child: contenido,
+                ),
+                Positioned(
+                  left: 0,
+                  top: 0,
+                  bottom: 0,
+                  child: Container(width: 5, color: estilo.franja),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget buildScheduleBox({
-    required IconData icon,
-    required String text,
-  }) {
+  Widget _chipFecha(IconData icono, String texto) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 9,
-        vertical: 6,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
       decoration: BoxDecoration(
-        color: const Color(0xFFEEF2FF),
+        color: const Color(0xFFEDE9FE).withOpacity(0.9),
         borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            icon,
-            size: 14,
-            color: const Color(0xFF6366F1),
-          ),
+          Icon(icono, size: 14, color: const Color(0xFF6D28D9)),
           const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              text,
-              style: const TextStyle(
-                color: Color(0xFF4F46E5),
-                fontSize: 11,
-                fontWeight: FontWeight.w900,
-              ),
+          Text(
+            texto,
+            style: const TextStyle(
+              color: Color(0xFF5B21B6),
+              fontSize: 12,
+              fontWeight: FontWeight.w800,
             ),
           ),
         ],
@@ -4783,108 +4364,325 @@ class _AnimatedMissionCardState extends State<AnimatedMissionCard>
     );
   }
 
-  Widget buildInfoBox({
-    required IconData icon,
-    required String text,
-    required Color bg,
-    required Color color,
-  }) {
+  Widget _chipDato(IconData icono, String texto, Color color, Color fondo) {
     return Container(
-      margin: const EdgeInsets.only(top: 9),
-      padding: const EdgeInsets.symmetric(
-        horizontal: 10,
-        vertical: 8,
-      ),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(13),
+        color: fondo,
+        borderRadius: BorderRadius.circular(999),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(
-            icon,
-            size: 16,
-            color: color,
-          ),
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                color: color,
-                fontSize: 12,
-                fontWeight: FontWeight.w900,
-              ),
-            ),
+          Icon(icono, size: 15, color: color),
+          const SizedBox(width: 4),
+          Text(
+            texto,
+            style: TextStyle(color: color, fontSize: 12.5, fontWeight: FontWeight.w900),
           ),
         ],
       ),
     );
   }
 
-  Widget buildCompleteButton({
+  Widget _botonAccion({
+    required bool esDiaria,
     required bool completada,
-    required bool noCumplida,
-    required bool porAbrir,
-    required bool vencida,
-    bool esDiaria = false,
+    required bool cerrada,
+    required bool bloqueada,
+    required int subsPendientes,
+    required int subsTotal,
+    required int subsHechas,
   }) {
-    Color bg = const Color(0xFF4F46E5);
-    IconData icon = Icons.check;
-    String text = esDiaria ? 'Cumplir' : 'Completar';
-    bool bloqueada = false;
+    Color color = const Color(0xFF7C3AED);
+    IconData icono = Icons.check_rounded;
+    String texto = esDiaria ? 'Cumplir' : 'Completar';
+    VoidCallback? accion = onCompletar;
 
     if (completada) {
-      bg = const Color(0xFF16A34A);
-      icon = Icons.done_all;
-      text = esDiaria ? 'Cumplida' : 'Lista';
-      bloqueada = true;
-    } else if (noCumplida) {
-      bg = const Color(0xFF94A3B8);
-      icon = Icons.close;
-      text = 'Cerrada';
-      bloqueada = true;
-    } else if (porAbrir) {
-      bg = const Color(0xFF64748B);
-      icon = Icons.lock_outline;
-      text = 'Bloqueada';
-      bloqueada = true;
-    } else if (vencida) {
-      bg = const Color(0xFFEF4444);
-      icon = Icons.warning_amber_outlined;
-      text = 'Vencida';
-      bloqueada = true;
+      color = const Color(0xFF16A34A);
+      icono = Icons.done_all_rounded;
+      texto = esDiaria ? 'Cumplida' : 'Lista';
+      accion = null;
+    } else if (cerrada) {
+      color = const Color(0xFFF59E0B);
+      icono = Icons.edit_calendar_rounded;
+      texto = 'Cambiar fecha de terminado';
+      accion = onCambiarFecha;
+    } else if (bloqueada) {
+      color = const Color(0xFF94A3B8);
+      icono = Icons.lock_outline_rounded;
+      texto = 'Bloqueada';
+      accion = null;
+    } else if (subsPendientes > 0) {
+      icono = Icons.checklist_rounded;
+      texto = 'Submisiones $subsHechas/$subsTotal';
+      accion = onTap;
+    } else if (!puedeCompletar) {
+      accion = null;
+      color = const Color(0xFF94A3B8);
     }
 
-    return GestureDetector(
-      onTap: bloqueada ? null : widget.onComplete,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: 11,
-          vertical: 8,
+    final soloIcono = compacto;
+
+    return Material(
+      color: color,
+      borderRadius: BorderRadius.circular(999),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: accionando ? null : accion,
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: soloIcono ? 16 : 14, vertical: 9),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (accionando)
+                const SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2.2, color: Colors.white),
+                )
+              else
+                Icon(icono, color: Colors.white, size: 19),
+              if (!soloIcono) ...[
+                const SizedBox(width: 6),
+                Text(
+                  texto,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(999),
+      ),
+    );
+  }
+
+  Widget _menu({
+    required bool completada,
+    required bool cerrada,
+    required int? orden,
+  }) {
+    final pendiente = !completada && !cerrada;
+
+    return PopupMenuButton<String>(
+      tooltip: 'Más opciones',
+      color: Colors.white,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      onSelected: onMenu,
+      itemBuilder: (context) => [
+        const PopupMenuItem(
+          value: 'detalle',
+          child: ListTile(
+            dense: true,
+            leading: Icon(Icons.sticky_note_2_outlined),
+            title: Text('Notas, IA y submisiones'),
+          ),
         ),
-        child: Row(
-          children: [
-            Icon(
-              icon,
-              color: Colors.white,
-              size: 17,
+        if (pendiente)
+          PopupMenuItem(
+            value: 'prioridad',
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.format_list_numbered_rounded),
+              title: Text(orden == null ? 'Agregar a prioridades' : 'Cambiar lugar (#$orden)'),
             ),
-            const SizedBox(width: 5),
-            Text(
-              text,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 11,
-                fontWeight: FontWeight.w900,
+          ),
+        if (pendiente && orden != null)
+          const PopupMenuItem(
+            value: 'quitar_prioridad',
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.remove_circle_outline, color: Color(0xFFE11D48)),
+              title: Text('Quitar de prioridades'),
+            ),
+          ),
+        if (!completada)
+          const PopupMenuItem(
+            value: 'fecha',
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.edit_calendar_outlined),
+              title: Text('Cambiar fecha de terminado'),
+            ),
+          ),
+        if (pendiente && puedeCompletar)
+          const PopupMenuItem(
+            value: 'completar',
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.check_circle_outline, color: Color(0xFF16A34A)),
+              title: Text('Completar'),
+            ),
+          ),
+      ],
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: Colors.white,
+          shape: BoxShape.circle,
+          border: Border.all(color: const Color(0xFFE4DEFF)),
+        ),
+        child: const Icon(Icons.more_horiz_rounded, color: Noche.tarjetaTexto),
+      ),
+    );
+  }
+}
+
+class BarraGradiente extends StatelessWidget {
+  final double valor;
+  final double alto;
+
+  const BarraGradiente({super.key, required this.valor, this.alto = 12});
+
+  @override
+  Widget build(BuildContext context) {
+    final v = valor.isNaN ? 0.0 : (valor < 0 ? 0.0 : (valor > 1 ? 1.0 : valor));
+
+    return Container(
+      height: alto,
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: Colors.white.withOpacity(0.15)),
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: v,
+          heightFactor: 1,
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: Noche.barraXp,
+              borderRadius: BorderRadius.circular(999),
+              boxShadow: [
+                BoxShadow(color: Noche.morado.withOpacity(0.7), blurRadius: 10),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class AnilloProgreso extends StatelessWidget {
+  final double valor;
+  final double tamano;
+
+  const AnilloProgreso({super.key, required this.valor, this.tamano = 100});
+
+  @override
+  Widget build(BuildContext context) {
+    final v = valor.isNaN ? 0.0 : (valor < 0 ? 0.0 : (valor > 1 ? 1.0 : valor));
+
+    return SizedBox(
+      width: tamano,
+      height: tamano,
+      child: CustomPaint(
+        painter: _AnilloPainter(v),
+        child: Center(
+          child: Text(
+            '${(v * 100).round()}%',
+            style: TextStyle(
+              color: Colors.white,
+              fontSize: tamano * 0.24,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _AnilloPainter extends CustomPainter {
+  final double valor;
+
+  _AnilloPainter(this.valor);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final grosor = size.width * 0.11;
+    final centro = size.center(Offset.zero);
+    final radio = (size.width - grosor) / 2;
+    final rect = Rect.fromCircle(center: centro, radius: radio);
+
+    canvas.drawCircle(
+      centro,
+      radio,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = grosor
+        ..color = Colors.white.withOpacity(0.12),
+    );
+
+    if (valor <= 0) return;
+
+    canvas.drawArc(
+      rect,
+      -math.pi / 2,
+      math.pi * 2 * valor,
+      false,
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = grosor
+        ..strokeCap = StrokeCap.round
+        ..shader = const SweepGradient(
+          startAngle: -math.pi / 2,
+          endAngle: math.pi * 1.5,
+          colors: [Color(0xFF22D3EE), Color(0xFF34D399), Color(0xFF22D3EE)],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _AnilloPainter oldDelegate) => oldDelegate.valor != valor;
+}
+
+class BarrasSemana extends StatelessWidget {
+  final List<int> valores;
+
+  const BarrasSemana({super.key, required this.valores});
+
+  @override
+  Widget build(BuildContext context) {
+    final lista = valores.isEmpty ? List<int>.filled(7, 0) : valores;
+    final maximo = lista.fold<int>(1, (a, b) => b > a ? b : a);
+
+    return SizedBox(
+      width: 76,
+      height: 46,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: List.generate(lista.length, (i) {
+          final esHoy = i == lista.length - 1;
+          final alto = 6 + 40 * (lista[i] / maximo);
+
+          return Container(
+            width: 7,
+            height: alto,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(4),
+              gradient: LinearGradient(
+                begin: Alignment.bottomCenter,
+                end: Alignment.topCenter,
+                colors: esHoy
+                    ? const [Color(0xFF3B82F6), Color(0xFFA78BFA)]
+                    : [
+                        const Color(0xFF3B82F6).withOpacity(0.55),
+                        const Color(0xFF8B5CF6).withOpacity(0.55),
+                      ],
               ),
             ),
-          ],
-        ),
+          );
+        }),
       ),
     );
   }

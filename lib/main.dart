@@ -7,7 +7,7 @@ import 'screens/ajustes.dart';
 import 'screens/misiones.dart';
 import 'screens/activitis_dash.dart';
 import 'screens/activitis_dash_day.dart';
-import 'screens/ejercicios.dart';
+import 'screens/mascota.dart';
 
 import 'utils/notificaciones_tareas.dart';
 import 'utils/auth_guard.dart';
@@ -66,8 +66,8 @@ class ActivityApp extends StatelessWidget {
               child: ActivitisDashDayScreen(),
             ),
 
-        '/ejercicios': (context) => const AuthGuard(
-              child: EjerciciosScreen(),
+        '/mascota': (context) => const AuthGuard(
+              child: MascotaScreen(),
             ),
       },
     );

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../config/app_themes.dart';
 import '../services/api_service.dart';
+import '../widgets/ia_redaccion.dart';
 import '../utils/notificaciones_tareas.dart';
 
 const List<Map<String, dynamic>> prioridades = [
@@ -133,6 +134,10 @@ class _MisionesScreenState extends State<MisionesScreen>
   bool actividadAutoacompletable = false;
   bool argsCargados = false;
 
+  final TextEditingController descripcionController = TextEditingController();
+  final TextEditingController submisionController = TextEditingController();
+  List<String> submisionesNuevas = [];
+
   late AnimationController introController;
   late AnimationController floatController;
   late AnimationController modalController;
@@ -251,6 +256,8 @@ class _MisionesScreenState extends State<MisionesScreen>
 
   @override
   void dispose() {
+    descripcionController.dispose();
+    submisionController.dispose();
     introController.dispose();
     floatController.dispose();
     modalController.dispose();
@@ -405,6 +412,10 @@ class _MisionesScreenState extends State<MisionesScreen>
       horasPersonalizadas = {};
 
       actividadAutoacompletable = false;
+
+      descripcionController.clear();
+      submisionController.clear();
+      submisionesNuevas = [];
     });
 
     modalController.forward(from: 0);
@@ -882,6 +893,7 @@ class _MisionesScreenState extends State<MisionesScreen>
       'repetecion': construirRepeticion(modoPreview: false),
       'estatus': 'pendiente',
       'auxiliar': null,
+      'submisiones': submisionesNuevas,
     };
 
     try {
@@ -1695,18 +1707,36 @@ class _MisionesScreenState extends State<MisionesScreen>
             });
           },
         ),
-        buildLabel('Descripción'),
-        buildTextInput(
-          value: descripcion,
-          icon: Icons.description_outlined,
-          hint: 'Describe brevemente la misión',
-          multiline: true,
-          onChanged: (value) {
-            setState(() {
-              descripcion = value;
-            });
-          },
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            Expanded(child: buildLabel('Notas / descripción')),
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: BotonRedactarIA(
+                controller: descripcionController,
+                titulo: () => nombre,
+                onCambio: (texto) {
+                  setState(() {
+                    descripcion = texto;
+                  });
+                },
+              ),
+            ),
+          ],
         ),
+        buildDescripcionInput(),
+        const SizedBox(height: 6),
+        const Text(
+          'Escribe tus notas como salgan y toca "Redactar con IA" para corregir ortografía y darles coherencia.',
+          style: TextStyle(
+            color: Color(0xFF64748B),
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        buildLabel('Submisiones (opcional)'),
+        buildSubmisionesEditor(),
         buildLabel('Prioridad'),
         buildPrioridadRow(),
         buildLabel('Duración estimada en horas'),
@@ -1732,6 +1762,159 @@ class _MisionesScreenState extends State<MisionesScreen>
         const SizedBox(height: 18),
         buildSaveButton(),
       ],
+    );
+  }
+
+  Widget buildDescripcionInput() {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 88),
+      padding: const EdgeInsets.symmetric(horizontal: 14),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: const Color(0xFFDBEAFE),
+          width: 1.5,
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 14),
+            child: Icon(
+              Icons.description_outlined,
+              color: tema.primario,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: TextField(
+              controller: descripcionController,
+              enabled: !guardando,
+              minLines: 3,
+              maxLines: 8,
+              onChanged: (value) {
+                setState(() {
+                  descripcion = value;
+                });
+              },
+              style: const TextStyle(
+                color: Color(0xFF1E293B),
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+              ),
+              decoration: const InputDecoration(
+                border: InputBorder.none,
+                hintText: 'Tus notas de la misión',
+                hintStyle: TextStyle(color: Color(0xFF94A3B8)),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void agregarSubmisionNueva() {
+    final texto = submisionController.text.trim();
+    if (texto.isEmpty) return;
+
+    setState(() {
+      submisionesNuevas = [...submisionesNuevas, texto];
+      submisionController.clear();
+    });
+  }
+
+  Widget buildSubmisionesEditor() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF8FAFC),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: const Color(0xFFDBEAFE), width: 1.5),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ...submisionesNuevas.asMap().entries.map((entrada) {
+            return Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.only(left: 10),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
+              ),
+              child: Row(
+                children: [
+                  Text(
+                    '${entrada.key + 1}.',
+                    style: TextStyle(
+                      color: tema.primario,
+                      fontWeight: FontWeight.w900,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      entrada.value,
+                      style: const TextStyle(
+                        color: Color(0xFF1E293B),
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Quitar',
+                    icon: const Icon(Icons.close, size: 18),
+                    onPressed: guardando
+                        ? null
+                        : () {
+                            setState(() {
+                              submisionesNuevas = [...submisionesNuevas]
+                                ..removeAt(entrada.key);
+                            });
+                          },
+                  ),
+                ],
+              ),
+            );
+          }),
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: submisionController,
+                  enabled: !guardando,
+                  textInputAction: TextInputAction.done,
+                  onSubmitted: (_) => agregarSubmisionNueva(),
+                  decoration: const InputDecoration(
+                    isDense: true,
+                    hintText: 'Ej. Revisar correos',
+                    border: InputBorder.none,
+                  ),
+                ),
+              ),
+              IconButton.filled(
+                onPressed: guardando ? null : agregarSubmisionNueva,
+                style: IconButton.styleFrom(backgroundColor: tema.primario),
+                icon: const Icon(Icons.add, color: Colors.white),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Si agregas submisiones, la misión se completa sola cuando termines todas.',
+            style: TextStyle(
+              color: Color(0xFF64748B),
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
