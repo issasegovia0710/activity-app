@@ -93,7 +93,7 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
       seguro('/auth/nivel'),
       seguro('/actividades'),
       seguro('/actividades/resumen'),
-      seguro('/mascota'),
+      seguro('/mascotas'),
     ]);
 
     if (!mounted) return;
@@ -118,7 +118,14 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
       if (r is Map) resumen = Map<String, dynamic>.from(r);
 
       final m = respuestas[3];
-      if (m is Map && m['mascota'] is Map) mascota = Map<String, dynamic>.from(m['mascota']);
+      if (m is Map) {
+        final bonos = m['bonos'] is Map ? Map<String, dynamic>.from(m['bonos']) : <String, dynamic>{};
+        mascota = {
+          'bono_porcentaje': bonos['porcentaje_total'] ?? 0,
+          'extra_fijo': bonos['extra_fijo'] ?? 0,
+          'monedas': m['monedas'] ?? 0,
+        };
+      }
 
       cargando = false;
     });
@@ -340,7 +347,8 @@ class _EstadisticasScreenState extends State<EstadisticasScreen> {
       ['Vencidas', '${contar('vencida')}', Icons.warning_amber_rounded, const Color(0xFFE11D48)],
       ['Total', '${actividades.length}', Icons.flag_rounded, const Color(0xFF8B5CF6)],
       ['Racha', '${entero(resumen?['racha_dias'])} días', Icons.local_fire_department_rounded, const Color(0xFFF97316)],
-      ['Bono mascota', '+${entero(mascota?['bono_porcentaje'])}% XP', Icons.pets, const Color(0xFF0EA5E9)],
+      ['Bono mascotas', '+${entero(mascota?['bono_porcentaje'])}% XP${entero(mascota?['extra_fijo']) > 0 ? ' +${entero(mascota?['extra_fijo'])}' : ''}', Icons.pets, const Color(0xFF0EA5E9)],
+      ['Monedas', '${entero(mascota?['monedas'])}', Icons.monetization_on_rounded, const Color(0xFFF59E0B)],
     ];
 
     const espacio = 12.0;

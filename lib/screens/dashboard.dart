@@ -1324,7 +1324,7 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Future<void> cargarMascota() async {
     try {
-      final response = await ApiService.get('/mascota');
+      final response = await ApiService.get('/mascotas');
 
       if (response is Map && mounted) {
         setState(() {
@@ -1363,8 +1363,47 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     final xp = toInt(response['exp_ganada'], fallback);
     final bono = toInt(response['bono_mascota_porcentaje'], 0);
+    final fijo = toInt(response['bono_extra_fijo'], 0);
+    final monedas = toInt(response['monedas_ganadas'], 0);
+    final doble = toInt(response['multiplicador'], 1) >= 2;
 
-    return bono > 0 ? '+$xp XP (incluye +$bono% de tu mascota)' : '+$xp XP';
+    final extras = <String>[
+      if (bono > 0) '+$bono% de tus mascotas',
+      if (fijo > 0) '+$fijo XP de objetos',
+      if (doble) 'x2 de la ruleta',
+    ];
+
+    var texto = '+$xp XP';
+    if (extras.isNotEmpty) texto += ' (${extras.join(', ')})';
+    if (monedas > 0) texto += ' · +$monedas 🪙';
+
+    return texto;
+  }
+
+  /// Usa (o regresa) un multiplicador x2 de la ruleta en una misión pendiente.
+  Future<void> cambiarMultiplicador(Map<String, dynamic> mision, {required bool usar}) async {
+    final id = toInt(mision['id'], 0);
+    if (id <= 0) return;
+
+    try {
+      final response = usar
+          ? await ApiService.put('/actividades/$id/multiplicador')
+          : await ApiService.delete('/actividades/$id/multiplicador');
+
+      if (!mounted) return;
+
+      mostrarAviso(
+        (response is Map ? response['mensaje']?.toString() : null) ??
+            (usar ? 'Multiplicador x2 activado.' : 'Multiplicador regresado.'),
+      );
+
+      if (usar) celebrarConMascota('¡Esa misión ahora da el doble de XP! ✨');
+
+      await recargarTodo();
+    } catch (error) {
+      if (!mounted) return;
+      mostrarAviso(limpiarError(error, 'No se pudo cambiar el multiplicador.'), error: true);
+    }
   }
 
   Future<void> completarMision(Map<String, dynamic> mision) async {
@@ -2000,10 +2039,34 @@ class _DashboardScreenState extends State<DashboardScreen>
     return Noche.rangoPorNivel(nivelActual);
   }
 
+  /// Mascota líder (posición 1) del equipo.
   Map<String, dynamic> get datosMascota {
-    final raw = mascotaInfo?['mascota'];
+    final raw = mascotaInfo?['lider'];
     return raw is Map ? Map<String, dynamic>.from(raw) : <String, dynamic>{};
   }
+
+  String get especieLider => datosMascota['especie']?.toString() ?? 'lobo';
+
+  List<String> get objetosLider {
+    final raw = datosMascota['objetos'];
+    return raw is List ? raw.map((e) => '$e').toList() : const <String>[];
+  }
+
+  /// Bono total del equipo (% por niveles + objetos).
+  int get bonoEquipoPorcentaje {
+    final bonos = mascotaInfo?['bonos'];
+    if (bonos is Map) return toInt(bonos['porcentaje_total'], 0);
+    return toInt(datosMascota['bono_porcentaje'], 0);
+  }
+
+  int get bonoEquipoFijo {
+    final bonos = mascotaInfo?['bonos'];
+    return bonos is Map ? toInt(bonos['extra_fijo'], 0) : 0;
+  }
+
+  int get monedasUsuario => toInt(mascotaInfo?['monedas'], 0);
+
+  int get multiplicadoresUsuario => toInt(mascotaInfo?['multiplicadores'], 0);
 
   String get textoHoraServidor {
     final hora = formatearHora(obtenerAhoraActual()) ?? '--:--';
@@ -2259,6 +2322,8 @@ class _DashboardScreenState extends State<DashboardScreen>
                             child: MascotaAnimada(
                               key: mascotaKey,
                               alto: altoMascota,
+                              especie: especieLider,
+                              objetos: objetosLider,
                               mostrarSombra: false,
                               dormida: mascotaDormida,
                               hablar: true,
@@ -2282,7 +2347,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Nv ${mascota['nivel'] ?? 0} · +${mascota['bono_porcentaje'] ?? 0}% XP',
+                              'Nv ${mascota['nivel'] ?? 0} · +$bonoEquipoPorcentaje% XP equipo',
                               style: const TextStyle(
                                 color: Noche.lila,
                                 fontSize: 12,
@@ -2631,8 +2696,8 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Widget buildHero(bool escritorio) {
     final nombre = (usuario?['nombre_usuario'] ?? 'Jugador').toString();
-    final mascota = datosMascota;
-    final bono = toInt(mascota['bono_porcentaje'], 0);
+    final bono = bonoEquipoPorcentaje;
+    final bonoFijo = bonoEquipoFijo;
 
     final datos = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2675,11 +2740,23 @@ class _DashboardScreenState extends State<DashboardScreen>
               texto: 'Rango $rangoActual',
               color: const Color(0xFFFACC15),
             ),
-            if (bono > 0)
+            if (bono > 0 || bonoFijo > 0)
               pildora(
                 icono: Icons.pets,
-                texto: '+$bono% XP',
+                texto: bonoFijo > 0 ? '+$bono% +$bonoFijo XP' : '+$bono% XP',
                 color: Noche.verde,
+              ),
+            if (mascotaInfo != null)
+              pildora(
+                icono: Icons.monetization_on_rounded,
+                texto: '$monedasUsuario monedas',
+                color: const Color(0xFFFACC15),
+              ),
+            if (multiplicadoresUsuario > 0)
+              pildora(
+                icono: Icons.close_rounded,
+                texto: 'x2 × $multiplicadoresUsuario',
+                color: const Color(0xFFF472B6),
               ),
           ],
         ),
@@ -2760,6 +2837,8 @@ class _DashboardScreenState extends State<DashboardScreen>
           MascotaAnimada(
             key: mascotaKey,
             alto: 118,
+            especie: especieLider,
+            objetos: objetosLider,
             dormida: mascotaDormida,
             hablar: true,
             frasesExtra: frasesDelDia,
@@ -3260,6 +3339,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       onCompletar: () => completarMision(mision),
       onCambiarFecha: () => cambiarFechaTerminado(mision),
       onPrioridad: () => abrirModalOrdenPrioridad(mision),
+      multiplicadoresDisponibles: multiplicadoresUsuario,
       onMenu: (accion) {
         switch (accion) {
           case 'detalle':
@@ -3276,6 +3356,12 @@ class _DashboardScreenState extends State<DashboardScreen>
             break;
           case 'completar':
             completarMision(mision);
+            break;
+          case 'usar_x2':
+            cambiarMultiplicador(mision, usar: true);
+            break;
+          case 'quitar_x2':
+            cambiarMultiplicador(mision, usar: false);
             break;
         }
       },

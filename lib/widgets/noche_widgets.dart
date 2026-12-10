@@ -425,6 +425,9 @@ class TarjetaMision extends StatelessWidget {
   final ValueChanged<String> onMenu;
   final VoidCallback? onPrioridad;
 
+  /// Multiplicadores x2 que tiene el usuario (de la ruleta de la tortuga).
+  final int multiplicadoresDisponibles;
+
   const TarjetaMision({
     super.key,
     required this.mision,
@@ -437,7 +440,10 @@ class TarjetaMision extends StatelessWidget {
     required this.onMenu,
     this.manija,
     this.onPrioridad,
+    this.multiplicadoresDisponibles = 0,
   });
+
+  bool get _tieneX2 => int.tryParse('${mision['multiplicador'] ?? 1}') == 2;
 
   static String _estatus(dynamic v) => (v ?? '').toString().trim().toLowerCase();
 
@@ -738,6 +744,8 @@ class TarjetaMision extends StatelessWidget {
                         if (!esDiaria)
                           _chipDato(Icons.priority_high_rounded, prioridadTexto, prioridadColor, prioridadColor.withOpacity(0.12)),
                         _chipDato(Icons.bolt_rounded, '+$xp XP', const Color(0xFFB45309), const Color(0xFFFEF3C7)),
+                        if (!esDiaria && _tieneX2)
+                          _chipDato(Icons.close_rounded, 'x2 XP', const Color(0xFFBE185D), const Color(0xFFFCE7F3)),
                       ],
                     ),
                   ),
@@ -758,6 +766,7 @@ class TarjetaMision extends StatelessWidget {
                       cerrada: noCumplida || vencida,
                       orden: orden,
                       priorizable: priorizable,
+                      esDiaria: esDiaria,
                     ),
                   ],
                 ],
@@ -935,8 +944,11 @@ class TarjetaMision extends StatelessWidget {
     required bool cerrada,
     required int? orden,
     required bool priorizable,
+    bool esDiaria = false,
   }) {
     final pendiente = !completada && !cerrada;
+    final puedeX2 = pendiente && !esDiaria && !_tieneX2 && multiplicadoresDisponibles > 0;
+    final puedeQuitarX2 = pendiente && !esDiaria && _tieneX2;
 
     return PopupMenuButton<String>(
       tooltip: 'Más opciones',
@@ -977,6 +989,24 @@ class TarjetaMision extends StatelessWidget {
               dense: true,
               leading: Icon(Icons.edit_calendar_outlined),
               title: Text('Cambiar fecha de terminado'),
+            ),
+          ),
+        if (puedeX2)
+          PopupMenuItem(
+            value: 'usar_x2',
+            child: ListTile(
+              dense: true,
+              leading: const Icon(Icons.close_rounded, color: Color(0xFFDB2777)),
+              title: Text('Usar multiplicador x2 ($multiplicadoresDisponibles)'),
+            ),
+          ),
+        if (puedeQuitarX2)
+          const PopupMenuItem(
+            value: 'quitar_x2',
+            child: ListTile(
+              dense: true,
+              leading: Icon(Icons.undo_rounded, color: Color(0xFFDB2777)),
+              title: Text('Quitar x2 (te lo regresa)'),
             ),
           ),
         if (pendiente && puedeCompletar)

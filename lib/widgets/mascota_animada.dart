@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../config/juego.dart';
+
 /// Expresiones disponibles (vienen de la hoja de personaje).
 enum ExpresionMascota { feliz, sorpresa, dormida, decidida }
 
@@ -39,10 +41,14 @@ class MascotaAnimada extends StatefulWidget {
   final bool hablar;
   final List<String> Function()? frasesExtra;
   final VoidCallback? onTap;
+  final String especie;
+  final List<String> objetos;
 
   const MascotaAnimada({
     super.key,
     this.alto = 180,
+    this.especie = 'lobo',
+    this.objetos = const [],
     this.expresion,
     this.dormida = false,
     this.mostrarSombra = true,
@@ -269,7 +275,7 @@ class MascotaAnimadaState extends State<MascotaAnimada>
                             ? const ColorFilter.mode(Color(0x332A1F6E), BlendMode.srcATop)
                             : const ColorFilter.mode(Colors.transparent, BlendMode.dst),
                         child: Image.asset(
-                          'assets/mascota/mascota.png',
+                          Juego.imagenMascota(widget.especie),
                           height: alto,
                           fit: BoxFit.contain,
                           filterQuality: FilterQuality.medium,
@@ -294,6 +300,34 @@ class MascotaAnimadaState extends State<MascotaAnimada>
                       ),
                     ),
                   ),
+                if (widget.objetos.isNotEmpty)
+                  Positioned(
+                    bottom: 0,
+                    right: 0,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: widget.objetos.take(2).map((item) {
+                        return Container(
+                          width: alto * 0.24,
+                          height: alto * 0.24,
+                          margin: const EdgeInsets.only(left: 3),
+                          padding: EdgeInsets.all(alto * 0.02),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            shape: BoxShape.circle,
+                            border: Border.all(color: const Color(0xFFFACC15), width: 2),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.25),
+                                blurRadius: 6,
+                              ),
+                            ],
+                          ),
+                          child: Image.asset(Juego.imagenObjeto(item), fit: BoxFit.contain),
+                        );
+                      }).toList(),
+                    ),
+                  ),
                 if (mostrarBurbuja != null)
                   Positioned(
                     top: -alto * 0.08,
@@ -301,6 +335,7 @@ class MascotaAnimadaState extends State<MascotaAnimada>
                     child: _BurbujaExpresion(
                       expresion: mostrarBurbuja,
                       tamano: alto * 0.42,
+                      conImagen: widget.especie == 'lobo',
                     ),
                   ),
                 if (textoFrase != null)
@@ -404,8 +439,20 @@ class _ColitaPainter extends CustomPainter {
 class _BurbujaExpresion extends StatelessWidget {
   final ExpresionMascota expresion;
   final double tamano;
+  final bool conImagen;
 
-  const _BurbujaExpresion({required this.expresion, required this.tamano});
+  const _BurbujaExpresion({
+    required this.expresion,
+    required this.tamano,
+    this.conImagen = true,
+  });
+
+  static const Map<ExpresionMascota, String> emojis = {
+    ExpresionMascota.feliz: '😄',
+    ExpresionMascota.sorpresa: '😮',
+    ExpresionMascota.dormida: '😴',
+    ExpresionMascota.decidida: '😤',
+  };
 
   @override
   Widget build(BuildContext context) {
@@ -432,9 +479,16 @@ class _BurbujaExpresion extends StatelessWidget {
             ),
           ],
         ),
-        child: ClipOval(
-          child: Image.asset(rutaCara(expresion), fit: BoxFit.contain),
-        ),
+        child: conImagen
+            ? ClipOval(
+                child: Image.asset(rutaCara(expresion), fit: BoxFit.contain),
+              )
+            : Center(
+                child: Text(
+                  emojis[expresion] ?? '😄',
+                  style: TextStyle(fontSize: tamano * 0.5),
+                ),
+              ),
       ),
     );
   }
