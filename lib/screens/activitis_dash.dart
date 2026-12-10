@@ -6,6 +6,7 @@ import '../widgets/noche_widgets.dart';
 import '../services/api_service.dart';
 import '../widgets/ia_redaccion.dart';
 import '../widgets/prioridad_dialogo.dart';
+import '../widgets/desglose_xp.dart';
 
 const List<Map<String, dynamic>> prioridadesActivitis = [
   {'id': 1, 'nombre': 'baja', 'etiqueta': 'Baja'},
@@ -1066,7 +1067,9 @@ Future<void> guardarEdicion() async {
         // Completar de verdad: da XP (con bono de mascota) y cierra submisiones.
         final response = await ApiService.put('/actividades/${actividad['id']}/completar');
 
-        if (mounted && response is Map) {
+        if (mounted && response is Map && response['desglose'] is Map) {
+          mostrarDesgloseXp(context, response['desglose'], nombreMision: actividad['nombre']?.toString());
+        } else if (mounted && response is Map) {
           final xp = response['exp_ganada'] ?? actividad['valor_exp'] ?? 0;
           final bono = response['bono_mascota_porcentaje'] ?? 0;
           ScaffoldMessenger.of(context).showSnackBar(

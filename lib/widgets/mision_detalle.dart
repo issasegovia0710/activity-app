@@ -5,6 +5,7 @@ import '../services/api_service.dart';
 import 'ia_redaccion.dart';
 import 'prioridad_dialogo.dart';
 import 'texto_dialogo.dart';
+import 'desglose_xp.dart';
 
 /// Abre el detalle de una misión: notas (con IA) y submisiones.
 /// Regresa 'completar' si el usuario pidió completar la misión.
@@ -144,6 +145,11 @@ class _MisionDetalleSheetState extends State<MisionDetalleSheet> {
       );
       if (!mounted) return;
       setState(() => aplicarRespuesta(response));
+
+      // Si con esta submisión se completó la misión, enseña cómo se repartió la XP.
+      if (response is Map && response['mision_completada'] == true && response['desglose'] is Map) {
+        mostrarDesgloseXp(context, response['desglose'], nombreMision: widget.mision['nombre']?.toString());
+      }
     } catch (error) {
       if (!mounted) return;
       setState(() => sub['completada'] = completada);

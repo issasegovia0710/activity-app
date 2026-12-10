@@ -10,6 +10,7 @@ import '../config/storage_service.dart';
 import '../services/api_service.dart';
 import '../services/auth_service.dart';
 import '../utils/notificaciones_tareas.dart';
+import '../widgets/desglose_xp.dart';
 import '../widgets/mascota_animada.dart';
 import '../widgets/mision_detalle.dart';
 import '../widgets/noche_fondo.dart';
@@ -1412,6 +1413,28 @@ class _DashboardScreenState extends State<DashboardScreen>
     }
   }
 
+  /// Enseña cómo se repartió la XP (misión, mascotas, objetos, x2, meta del día y monedas).
+  /// Si la API no manda desglose, solo muestra el aviso de siempre.
+  void mostrarResultadoCompletar(
+    dynamic response, {
+    required String avisoSinDesglose,
+    String? nombreMision,
+  }) {
+    final subioNivel = response is Map && response['subio_nivel'] == true;
+    final desglose = response is Map ? response['desglose'] : null;
+
+    if (desglose is! Map) {
+      mostrarAviso(avisoSinDesglose);
+      if (subioNivel) mostrarAnimacionLevelUp();
+      return;
+    }
+
+    // No se espera al diálogo para que la lista se recargue detrás.
+    mostrarDesgloseXp(context, desglose, nombreMision: nombreMision).then((_) {
+      if (mounted && subioNivel) mostrarAnimacionLevelUp();
+    });
+  }
+
   Future<void> completarMision(Map<String, dynamic> mision) async {
     if (mision['esDiaria'] == true) {
       await completarMisionDiariaHoy(mision);
@@ -1446,13 +1469,11 @@ class _DashboardScreenState extends State<DashboardScreen>
             ' ${textoXpGanada(response, toInt(mision['valor_exp'], 0))}',
         saltos: 2,
       );
-      mostrarAviso(
-        'Misión completada: ${textoXpGanada(response, toInt(mision['valor_exp'], 0))}',
+      mostrarResultadoCompletar(
+        response,
+        avisoSinDesglose: 'Misión completada: ${textoXpGanada(response, toInt(mision['valor_exp'], 0))}',
+        nombreMision: mision['nombre']?.toString(),
       );
-
-      if (response is Map && response['subio_nivel'] == true) {
-        mostrarAnimacionLevelUp();
-      }
     } catch (error) {
       if (!mounted) return;
 
@@ -1498,13 +1519,11 @@ class _DashboardScreenState extends State<DashboardScreen>
             ? '¡Terminaste toda tu vida diaria de hoy! 🎉'
             : '¡Una menos! Te faltan $faltan 💪',
       );
-      mostrarAviso(
-        'Vida diaria cumplida: ${textoXpGanada(response, toInt(mision['valor_exp'], 0))}',
+      mostrarResultadoCompletar(
+        response,
+        avisoSinDesglose: 'Vida diaria cumplida: ${textoXpGanada(response, toInt(mision['valor_exp'], 0))}',
+        nombreMision: mision['nombre']?.toString(),
       );
-
-      if (response is Map && response['subio_nivel'] == true) {
-        mostrarAnimacionLevelUp();
-      }
     } catch (error) {
       if (!mounted) return;
 

@@ -1,7 +1,7 @@
 /// Catálogo visual del juego de mascotas (versión 2.1.0).
 /// Las reglas y precios reales viven en la API; aquí solo van imágenes y textos de apoyo.
 class Juego {
-  static const String version = '2.1.1';
+  static const String version = '2.1.2';
 
   static const String moneda = 'assets/objetos/moneda.png';
   static const String estancia = 'assets/mascotas/estancia.jpg';
