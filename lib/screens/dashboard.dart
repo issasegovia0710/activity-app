@@ -1377,6 +1377,12 @@ class _DashboardScreenState extends State<DashboardScreen>
     if (extras.isNotEmpty) texto += ' (${extras.join(', ')})';
     if (monedas > 0) texto += ' · +$monedas 🪙';
 
+    final meta = response['meta_dia'];
+    if (meta is Map && toInt(meta['bonos_nuevos'], 0) > 0) {
+      texto += ' · 🎯 ¡Meta del día! +${toInt(meta['exp_bono_ganada'], 500)} XP'
+          ' +${toInt(meta['monedas_bono_ganadas'], 2)} 🪙';
+    }
+
     return texto;
   }
 
@@ -3627,9 +3633,13 @@ class _DashboardScreenState extends State<DashboardScreen>
   Widget buildTarjetaMetas() {
     final metas = resumen?['metas_dia'];
     final m = metas is Map ? Map<String, dynamic>.from(metas) : <String, dynamic>{};
-    final total = toInt(m['total'], 0);
-    final hechas = toInt(m['completadas'], 0);
-    final porcentaje = toInt(m['porcentaje'], 0);
+    final meta = math.max(1, toInt(m['meta'], 10));
+    final progreso = toInt(m['progreso'], toInt(m['completadas'], 0));
+    final hoy = toInt(m['completadas_hoy'], progreso);
+    final bonosHoy = toInt(m['bonos_hoy'], 0);
+    final bonoExp = toInt(m['bono_exp'], 500);
+    final bonoMonedas = toInt(m['bono_monedas'], 2);
+    final porcentaje = ((progreso / meta) * 100).round();
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -3637,10 +3647,10 @@ class _DashboardScreenState extends State<DashboardScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          encabezadoTarjeta(Icons.track_changes_rounded, Noche.cian, 'Metas del día'),
+          encabezadoTarjeta(Icons.track_changes_rounded, Noche.cian, 'Meta del día'),
           const SizedBox(height: 10),
           Text(
-            total == 0 ? 'Sin metas para hoy' : '$hechas de $total completadas',
+            '$progreso de $meta completadas',
             style: const TextStyle(
               color: Colors.white,
               fontSize: 14,
@@ -3654,7 +3664,7 @@ class _DashboardScreenState extends State<DashboardScreen>
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(999),
                   child: LinearProgressIndicator(
-                    value: total == 0 ? 0 : hechas / total,
+                    value: progreso / meta,
                     minHeight: 12,
                     backgroundColor: Colors.white.withOpacity(0.12),
                     valueColor: const AlwaysStoppedAnimation(Color(0xFF34D399)),
@@ -3672,10 +3682,28 @@ class _DashboardScreenState extends State<DashboardScreen>
               ),
             ],
           ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              pildora(
+                icono: Icons.card_giftcard_rounded,
+                texto: 'Premio: +$bonoExp XP +$bonoMonedas 🪙',
+                color: const Color(0xFFFACC15),
+              ),
+              if (bonosHoy > 0)
+                pildora(
+                  icono: Icons.emoji_events_rounded,
+                  texto: bonosHoy == 1 ? '1 premio ganado hoy' : '$bonosHoy premios ganados hoy',
+                  color: Noche.verde,
+                ),
+            ],
+          ),
           const SizedBox(height: 6),
-          const Text(
-            'Vida diaria de hoy + misiones que vencen hoy',
-            style: TextStyle(
+          Text(
+            'Completa $meta misiones hoy (llevas $hoy). Al llegar se reinicia y puedes ganarlo otra vez.',
+            style: const TextStyle(
               color: Noche.textoTenue,
               fontSize: 11,
               fontWeight: FontWeight.w700,

@@ -4,6 +4,7 @@ import '../config/night_theme.dart';
 import '../services/api_service.dart';
 import 'ia_redaccion.dart';
 import 'prioridad_dialogo.dart';
+import 'texto_dialogo.dart';
 
 /// Abre el detalle de una misión: notas (con IA) y submisiones.
 /// Regresa 'completar' si el usuario pidió completar la misión.
@@ -99,6 +100,14 @@ class _MisionDetalleSheetState extends State<MisionDetalleSheet> {
       aviso = bono != null && bono.toString() != '0'
           ? '¡Misión completada! Ganaste +$xp XP (incluye +$bono% de tu mascota).'
           : '¡Misión completada! Ganaste +$xp XP.';
+
+      final monedas = int.tryParse('${response['monedas_ganadas'] ?? 0}') ?? 0;
+      if (monedas > 0) aviso = '$aviso +$monedas 🪙';
+
+      final meta = response['meta_dia'];
+      if (meta is Map && (int.tryParse('${meta['bonos_nuevos'] ?? 0}') ?? 0) > 0) {
+        aviso = '$aviso 🎯 ¡Meta del día! +${meta['exp_bono_ganada']} XP +${meta['monedas_bono_ganadas']} 🪙';
+      }
     }
   }
 
@@ -162,6 +171,39 @@ class _MisionDetalleSheetState extends State<MisionDetalleSheet> {
       mostrarError(limpiarError(error));
     } finally {
       if (mounted) setState(() => cargando = false);
+    }
+  }
+
+  Future<void> renombrar(Map<String, dynamic> sub) async {
+    if (!editable) return;
+    final subId = int.tryParse('${sub['id']}') ?? 0;
+
+    final nuevo = await pedirTexto(
+      context,
+      titulo: 'Editar submisión',
+      inicial: '${sub['nombre'] ?? ''}',
+      hint: 'Ej. Revisar correos',
+    );
+
+    if (nuevo == null || !mounted) return;
+
+    final anterior = sub['nombre'];
+
+    setState(() {
+      idAccionando = subId;
+      sub['nombre'] = nuevo; // respuesta optimista
+    });
+
+    try {
+      final response = await ApiService.put('/actividades/submisiones/$subId', {'nombre': nuevo});
+      if (!mounted) return;
+      setState(() => aplicarRespuesta(response));
+    } catch (error) {
+      if (!mounted) return;
+      setState(() => sub['nombre'] = anterior);
+      mostrarError(limpiarError(error));
+    } finally {
+      if (mounted) setState(() => idAccionando = null);
     }
   }
 
@@ -497,10 +539,20 @@ class _MisionDetalleSheetState extends State<MisionDetalleSheet> {
                       ),
                     ),
                     trailing: editable
-                        ? IconButton(
-                            tooltip: 'Quitar',
-                            icon: const Icon(Icons.close, size: 18, color: Color(0xFF9CA3AF)),
-                            onPressed: accionando ? null : () => eliminar(sub),
+                        ? Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              IconButton(
+                                tooltip: 'Editar texto',
+                                icon: const Icon(Icons.edit_outlined, size: 18, color: Color(0xFF8B5CF6)),
+                                onPressed: accionando ? null : () => renombrar(sub),
+                              ),
+                              IconButton(
+                                tooltip: 'Quitar',
+                                icon: const Icon(Icons.close, size: 18, color: Color(0xFF9CA3AF)),
+                                onPressed: accionando ? null : () => eliminar(sub),
+                              ),
+                            ],
                           )
                         : null,
                   ),

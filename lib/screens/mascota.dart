@@ -319,7 +319,8 @@ class _MascotaScreenState extends State<MascotaScreen> {
       ),
     );
 
-    controller.dispose();
+    // Se libera después de que termine la animación de cierre del diálogo.
+    Future.delayed(const Duration(milliseconds: 400), controller.dispose);
 
     if (nuevo == null || nuevo.isEmpty || !mounted) return;
 

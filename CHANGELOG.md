@@ -1,5 +1,13 @@
 # Changelog — Activity Day Life (app)
 
+## 2.1.1 — 10 de diciembre de 2026
+
+- **Submisiones editables**: el texto de cada submisión se puede cambiar (lápiz o tocando el texto), tanto al crear la misión como en el detalle de una misión pendiente.
+- **Meta del día nueva**: cuenta lo que completas en el día (misiones + vida diaria), no lo que estaba programado para hoy.
+  - Cada **10 completadas** te da **+500 XP y +2 monedas**; el contador vuelve a 0/10 y puedes ganarlo otra vez.
+  - Se reinicia a medianoche (hora de México).
+  - Al completar la que llega a 10 te avisa con el premio.
+
 ## 2.1.0 — 10 de diciembre de 2026
 
 ### Mascotas

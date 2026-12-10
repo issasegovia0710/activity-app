@@ -5,6 +5,7 @@ import '../widgets/noche_fondo.dart';
 import '../widgets/noche_widgets.dart';
 import '../services/api_service.dart';
 import '../widgets/ia_redaccion.dart';
+import '../widgets/texto_dialogo.dart';
 import '../utils/notificaciones_tareas.dart';
 
 const List<Map<String, dynamic>> prioridades = [
@@ -1677,6 +1678,23 @@ class _MisionesScreenState extends State<MisionesScreen>
     });
   }
 
+  Future<void> editarSubmisionNueva(int indice) async {
+    if (indice < 0 || indice >= submisionesNuevas.length) return;
+
+    final nuevo = await pedirTexto(
+      context,
+      titulo: 'Editar submisión',
+      inicial: submisionesNuevas[indice],
+      hint: 'Ej. Revisar correos',
+    );
+
+    if (nuevo == null || !mounted) return;
+
+    setState(() {
+      submisionesNuevas = [...submisionesNuevas]..[indice] = nuevo;
+    });
+  }
+
   Widget buildSubmisionesEditor() {
     return Container(
       padding: const EdgeInsets.all(12),
@@ -1708,13 +1726,24 @@ class _MisionesScreenState extends State<MisionesScreen>
                   ),
                   const SizedBox(width: 8),
                   Expanded(
-                    child: Text(
-                      entrada.value,
-                      style: const TextStyle(
-                        color: Color(0xFF1E293B),
-                        fontWeight: FontWeight.w700,
+                    child: InkWell(
+                      onTap: guardando ? null : () => editarSubmisionNueva(entrada.key),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 10),
+                        child: Text(
+                          entrada.value,
+                          style: const TextStyle(
+                            color: Color(0xFF1E293B),
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
                       ),
                     ),
+                  ),
+                  IconButton(
+                    tooltip: 'Editar',
+                    icon: const Icon(Icons.edit_outlined, size: 18),
+                    onPressed: guardando ? null : () => editarSubmisionNueva(entrada.key),
                   ),
                   IconButton(
                     tooltip: 'Quitar',

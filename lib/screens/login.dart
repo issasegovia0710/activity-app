@@ -462,7 +462,7 @@ class _LoginScreenState extends State<LoginScreen>
                     buildBottomIcons(),
                     const SizedBox(height: 18),
                     const Text(
-                      'v2.1.0 - Activity',
+                      'v2.1.1 - Activity',
                       style: TextStyle(
                         color: Color(0xFF94A3B8),
                         fontSize: 12,
