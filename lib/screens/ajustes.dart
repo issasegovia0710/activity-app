@@ -19,7 +19,7 @@ class _AjustesScreenState extends State<AjustesScreen>
   String temaActual = 'clasico';
 
   static const String appNombre = 'Activity';
-  static const String appVersion = '2.1.2';
+  static const String appVersion = '2.1.3';
 
   Map<String, dynamic>? usuario;
 
@@ -1221,7 +1221,7 @@ class _AjustesScreenState extends State<AjustesScreen>
         const NoticeBox(
           icon: Icons.auto_awesome,
           text:
-              'Versión Activity 2.1.2. Esta sección puede crecer para mostrar soporte, políticas y exportación de progreso.',
+              'Versión Activity 2.1.3. Esta sección puede crecer para mostrar soporte, políticas y exportación de progreso.',
         ),
       ],
     );

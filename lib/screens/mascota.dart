@@ -507,7 +507,7 @@ class _MascotaScreenState extends State<MascotaScreen> {
             imagen: Image.asset(Juego.moneda),
             color: const Color(0xFFFACC15),
             texto: '${entero(estado?['monedas'])} monedas',
-            tooltip: 'Ganas 1 moneda por cada misión o vida diaria completada, y 2 más con la meta del día',
+            tooltip: 'Ganas 1 moneda por cada misión o vida diaria completada, y 2 más con la meta de misiones (cada 15)',
           ),
           chipRecurso(
             icono: Icons.bolt_rounded,
@@ -1543,7 +1543,7 @@ class _MascotaScreenState extends State<MascotaScreen> {
                         style: const TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900),
                       ),
                       const Text(
-                        'Ganas 1 moneda por misión o vida diaria, y +2 con cada meta del día.',
+                        'Ganas 1 moneda por misión o vida diaria, y +2 cada 15 misiones (meta de misiones).',
                         style: TextStyle(color: Noche.textoSuave, fontWeight: FontWeight.w700),
                       ),
                       if (!abierta) ...[

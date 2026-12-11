@@ -107,7 +107,7 @@ class _MisionDetalleSheetState extends State<MisionDetalleSheet> {
 
       final meta = response['meta_dia'];
       if (meta is Map && (int.tryParse('${meta['bonos_nuevos'] ?? 0}') ?? 0) > 0) {
-        aviso = '$aviso 🎯 ¡Meta del día! +${meta['exp_bono_ganada']} XP +${meta['monedas_bono_ganadas']} 🪙';
+        aviso = '$aviso 🎯 ¡Meta de misiones! +${meta['exp_bono_ganada']} XP +${meta['monedas_bono_ganadas']} 🪙';
       }
     }
   }

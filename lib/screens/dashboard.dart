@@ -1380,7 +1380,7 @@ class _DashboardScreenState extends State<DashboardScreen>
 
     final meta = response['meta_dia'];
     if (meta is Map && toInt(meta['bonos_nuevos'], 0) > 0) {
-      texto += ' · 🎯 ¡Meta del día! +${toInt(meta['exp_bono_ganada'], 500)} XP'
+      texto += ' · 🎯 ¡Meta de misiones! +${toInt(meta['exp_bono_ganada'], 500)} XP'
           ' +${toInt(meta['monedas_bono_ganadas'], 2)} 🪙';
     }
 
@@ -3652,10 +3652,10 @@ class _DashboardScreenState extends State<DashboardScreen>
   Widget buildTarjetaMetas() {
     final metas = resumen?['metas_dia'];
     final m = metas is Map ? Map<String, dynamic>.from(metas) : <String, dynamic>{};
-    final meta = math.max(1, toInt(m['meta'], 10));
+    final meta = math.max(1, toInt(m['meta'], 15));
     final progreso = toInt(m['progreso'], toInt(m['completadas'], 0));
-    final hoy = toInt(m['completadas_hoy'], progreso);
-    final bonosHoy = toInt(m['bonos_hoy'], 0);
+    final faltan = math.max(0, meta - progreso);
+    final bonosTotal = toInt(m['bonos_total'], 0);
     final bonoExp = toInt(m['bono_exp'], 500);
     final bonoMonedas = toInt(m['bono_monedas'], 2);
     final porcentaje = ((progreso / meta) * 100).round();
@@ -3666,7 +3666,7 @@ class _DashboardScreenState extends State<DashboardScreen>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          encabezadoTarjeta(Icons.track_changes_rounded, Noche.cian, 'Meta del día'),
+          encabezadoTarjeta(Icons.track_changes_rounded, Noche.cian, 'Meta de misiones'),
           const SizedBox(height: 10),
           Text(
             '$progreso de $meta completadas',
@@ -3711,17 +3711,17 @@ class _DashboardScreenState extends State<DashboardScreen>
                 texto: 'Premio: +$bonoExp XP +$bonoMonedas 🪙',
                 color: const Color(0xFFFACC15),
               ),
-              if (bonosHoy > 0)
+              if (bonosTotal > 0)
                 pildora(
                   icono: Icons.emoji_events_rounded,
-                  texto: bonosHoy == 1 ? '1 premio ganado hoy' : '$bonosHoy premios ganados hoy',
+                  texto: bonosTotal == 1 ? '1 premio ganado' : '$bonosTotal premios ganados',
                   color: Noche.verde,
                 ),
             ],
           ),
           const SizedBox(height: 6),
           Text(
-            'Completa $meta misiones hoy (llevas $hoy). Al llegar se reinicia y puedes ganarlo otra vez.',
+            'Te faltan $faltan. Cuentan misiones y vida diaria; no se borra al cambiar de día. Al llegar a $meta vuelve a 0 y lo ganas otra vez.',
             style: const TextStyle(
               color: Noche.textoTenue,
               fontSize: 11,

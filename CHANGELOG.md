@@ -1,5 +1,10 @@
 # Changelog — Activity Day Life (app)
 
+## 2.1.3 — 10 de diciembre de 2026
+
+- **Meta de misiones** (antes "Meta del día"): ya no se reinicia cada día. Cada **15** completadas (misiones + vida diaria) ganas **+500 XP y +2 monedas** y el contador vuelve a 0/15. El avance se guarda aunque cambie la fecha.
+- La tarjeta del inicio muestra cuántas te faltan y cuántos premios llevas en total.
+
 ## 2.1.2 — 10 de diciembre de 2026
 
 - **Desglose de XP**: al completar una misión (o vida diaria, o al terminar la última submisión) aparece una ventana que muestra cuánta XP viene de la misión, de las mascotas, del pañuelo, el collar o la pelota, del x2 y de la meta del día, más las monedas ganadas.
